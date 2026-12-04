@@ -56,10 +56,10 @@ static assert(TILDE_PAREN == ~(1 | 2));
 static assert(NOT_ZERO == !0);
 static assert(NOT_CALL == !0);
 
-// numeric literal suffix via ##, e.g. SDL's `#define SDL_UINT64_C(c) c##ULL`
-static assert(SUF_LL(5) == 5L);
-static assert(SUF_ULL(5) == 5UL);
-static assert(SUF_L(5) == 5L);
-static assert(SUF_UL(5) == 5UL);
-static assert(SUF_I64(5) == 5L);
-static assert(SUF_UI64(5) == 5UL);
+static assert(is(typeof(SUF_U(5)) == uint) && SUF_U(5) == 5);
+static assert(is(typeof(SUF_L(5)) == typeof(sufl)));
+static assert(is(typeof(SUF_UL(5)) == typeof(suful)));
+static assert(is(typeof(SUF_LL(5)) == long));
+static assert(is(typeof(SUF_ULL(5)) == ulong));
+static assert(is(typeof(SUF_I64(5)) == long));
+static assert(!__traits(compiles, SUF_BAD(5)));

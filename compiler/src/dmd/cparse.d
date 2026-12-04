@@ -6241,58 +6241,37 @@ final class CParser(AST) : Parser!AST
                                 param.type = at;
                             }
 
+                            eLatch.sawErrors = false;
                             AST.Expression exp;
-
-                            /* Recognize `#define ID(c) c##LL` (also UL, ULL, L, i64, ui64),
-                             * e.g. SDL's `#define SDL_UINT64_C(c) c##ULL`. This isn't general
-                             * token pasting, just a numeric literal suffix fixing the type of
-                             * the argument, so turn it into a cast instead. Checked against
-                             * the raw buffer before any tokenizing of the body, because the
-                             * lexer treats a bare `#` as a possible nested directive and
-                             * swallows the rest of the line looking for one.
-                             */
-                            const(char)* ppeek = p;
-                            while (*ppeek == ' ' || *ppeek == '\t')
-                                ++ppeek;
-                            if (parameters.length == 1 && token.value == TOK.identifier &&
-                                token.ident == (*parameters)[0].ident && ppeek[0] == '#' && ppeek[1] == '#')
+                            auto q = p;
+                            while (*q == ' ' || *q == '\t')
+                                ++q;
+                            if (q[0] == '#' && q[1] == '#' && parameters.length == 1 && token.value == TOK.identifier &&
+                                token.ident == (*parameters)[0].ident)
                             {
-                                const(char)* q = ppeek + 2;
-                                while (*q == ' ' || *q == '\t')
-                                    ++q;
-                                const(char)* suffixStart = q;
-                                while ((*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') ||
-                                       (*q >= '0' && *q <= '9'))
-                                    ++q;
-                                auto suffix = suffixStart[0 .. q - suffixStart];
-                                while (*q == ' ' || *q == '\t')
-                                    ++q;
-                                if (*q == 0)   // nothing else follows in the macro body
-                                {
-                                    const uns = suffix.length && (suffix[0] == 'u' || suffix[0] == 'U');
-                                    auto core = uns ? suffix[1 .. $] : suffix;
-                                    if (core == "LL" || core == "L" || core == "i64")
-                                    {
-                                        auto ptype = uns ? AST.Type.tuns64 : AST.Type.tint64;
-                                        auto pexp = new AST.IdentifierExp(token.loc, token.ident);
-                                        exp = new AST.CastExp(token.loc, pexp, ptype);
-                                        p = q;
-                                    }
-                                }
-                            }
-
-                            if (!exp)
-                            {
-                                eLatch.sawErrors = false;
-                                exp = cparseExpression();
-                                assert(symbols);
-
-                                if (eLatch.sawErrors)   // parsing errors
-                                    break;              // abandon this #define
-
-                                if (token.value != TOK.endOfFile)   // did not consume the entire line
+                                for (p = q + 2; *p == ' ' || *p == '\t'; ++p) {}
+                                const suffix = p;
+                                const tok = cnumber(10, 0);
+                                if (p == suffix)
                                     break;
+                                t = tok == TOK.int32Literal ? AST.Type.tint32 :
+                                    tok == TOK.uns32Literal ? AST.Type.tuns32 :
+                                    tok == TOK.int64Literal ? AST.Type.tint64 : AST.Type.tuns64;
+                                exp = new AST.CastExp(token.loc, new AST.IdentifierExp(token.loc, token.ident), t);
+                                nextToken();
                             }
+                            else
+                                exp = cparseExpression();
+
+                            //printf("exp: %s tok: %s\n", exp.toErrMsg(), Token.toChars(token.value));
+                            //printf("parsed: '%.*s'\n", cast(int)(p - pstart), pstart);
+                            assert(symbols);
+
+                            if (eLatch.sawErrors)   // parsing errors
+                                break;              // abandon this #define
+
+                            if (token.value != TOK.endOfFile)   // did not consume the entire line
+                                break;
 
                             // Generate function
                             auto ret = new AST.ReturnStatement(exp.loc, exp);

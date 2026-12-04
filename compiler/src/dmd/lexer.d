@@ -2761,7 +2761,7 @@ class Lexer
      * Returns:
      *  token value
      */
-    private TOK cnumber(int base, ulong n)
+    package TOK cnumber(int base, ulong n)
     {
         /* C11 6.4.4.1
          * Parse trailing suffixes:
