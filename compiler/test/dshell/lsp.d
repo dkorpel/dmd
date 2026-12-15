@@ -248,6 +248,13 @@ immutable Case[] cases = [
         script: (ref c) { c.semanticTokens(); },
         expected: [`"data":[1,7,1,5,1,0,8,1,8,1,1,5,4,10,1,0,9,1,5,0,0,2,1,7,1,0,3,1,7,0,0,2,1,8,0]`],
     },
+    // The temporaries of a lowered `with` and `foreach` get no token on the keyword
+    {
+        name: "semantic-tokens-generated",
+        source: "module sem_gen;\nstruct S { int x; }\nvoid main()\n{\n    with (S()) {}\n    foreach (i; 0 .. 2) {}\n}\n",
+        script: (ref c) { c.semanticTokens(); },
+        expected: [`"data":[1,7,1,5,1,0,8,1,8,1,1,5,4,10,1,2,10,1,5,0]`],
+    },
     // textDocument/signatureHelp resolves the enclosing call; cursor is on
     // the second argument
     {

@@ -475,16 +475,18 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
     Occurrence[] occurrences;
     CallExp[] calls;
 
-    extern (D) void add(Loc loc, Dsymbol s, bool declaration, size_t len = 0)
+    extern (D) void add(Loc loc, Dsymbol s, bool declaration, const(char)[] name = null)
     {
         if (!loc.isValid || !s || !s.ident)
             return;
         SourceLoc sl = SourceLoc(loc);
         if (sl.line == 0 || sl.filename != rootFilename)
             return;
-        if (len == 0)
-            len = s.isCtorDeclaration() ? "this".length : s.ident.toString().length;
-        occurrences ~= Occurrence(sl, cast(int) len, s, declaration);
+        if (name is null)
+            name = s.isCtorDeclaration() ? "this" : s.ident.toString();
+        if (!isNameAt(sl, name))
+            return;
+        occurrences ~= Occurrence(sl, cast(int) name.length, s, declaration);
     }
 
     extern (D) void addDeclaration(Dsymbol s)
@@ -542,7 +544,7 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
     override void visit(NewExp e)
     {
         if (auto s = typeSymbolOf(e.type))
-            add(e.typeLoc, e.member ? e.member : s, false, s.ident.toString().length);
+            add(e.typeLoc, e.member ? e.member : s, false, s.ident.toString());
         super.visit(e);
     }
 
@@ -563,6 +565,21 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
         calls ~= e;
         super.visit(e);
     }
+}
+
+/// Whether `name` is written at `sl`. Generated symbols, such as the temporaries
+/// of a lowered `with` or `foreach`, have the loc of the code they came from.
+bool isNameAt(SourceLoc sl, const(char)[] name)
+{
+    if (sl.fileContent.length == 0)
+        return true;
+    const rest = sl.fileContent[sl.fileOffset .. $];
+    if (!rest.startsWith(name))
+        return false;
+    if (rest.length == name.length)
+        return true;
+    const c = rest[name.length];
+    return !(c == '_' || c >= '0' && c <= '9' || (c | 0x20) >= 'a' && (c | 0x20) <= 'z' || c >= 0x80);
 }
 
 /// The declaration of a struct, class, interface or enum type, through one level of pointer
@@ -702,7 +719,7 @@ private __gshared const(char)[] rootFilename;
 private void recordConstantFold(Dsymbol d, Loc loc)
 {
     SourceLoc sl = SourceLoc(loc);
-    if (sl.line == 0 || sl.filename != rootFilename || !d.ident)
+    if (sl.line == 0 || sl.filename != rootFilename || !d.ident || !isNameAt(sl, d.ident.toString()))
         return;
     hookRefs ~= Occurrence(sl, cast(int) d.ident.toString().length, d, false);
 }
