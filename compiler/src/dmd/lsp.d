@@ -1924,6 +1924,14 @@ int lspMain()
         };
     }
 
+    version (CRuntime_Microsoft)
+    {
+        // Framing uses \r\n and byte counts, so no newline translation
+        import core.stdc.stdio : _setmode, _O_BINARY, fileno;
+        _setmode(fileno(stdin), _O_BINARY);
+        _setmode(fileno(stdout), _O_BINARY);
+    }
+
     char[] buffer = new char[16 * 1024];
 
     while (!feof(stdin))
