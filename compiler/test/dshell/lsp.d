@@ -384,6 +384,17 @@ immutable Case[] cases = [
         script: (ref c) { c.didChangeRange(2, 8, 2, 23, "1"); c.hover(2, 4); },
         expected: [`undefined identifier`, `"diagnostics":[]`, "```d\\nint x = 1\\n```"],
     },
+    // A runtime hook generated in one analysis (`_aApply` for decoding
+    // foreach) is generated again in the next, with that analysis's types
+    {
+        name: "reanalysis-runtime-hook",
+        source: "module rehook;\n\nvoid f()\n{\n    foreach (dchar c; \"abc\") {}\n}\n",
+        script: (ref c) {
+            c.didChange("module rehook;\n\nvoid g()\n{\n    foreach (dchar c; \"abc\") {}\n}\n");
+            c.documentSymbol();
+        },
+        expected: [`"name":"g"`],
+    },
     // An import of a document that is open in the editor sees the editor's
     // text, not the file on disk
     {

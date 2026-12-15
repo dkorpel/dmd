@@ -264,12 +264,22 @@ FuncDeclaration genCfunc(Parameters* fparams, Type treturn, const(char)* name, S
     return genCfunc(fparams, treturn, Identifier.idPool(name[0 .. strlen(name)]), stc);
 }
 
+/// The functions `genCfunc` made, by name. Their types refer to the basic
+/// types, so `Type_init` empties this when it makes new ones.
+private __gshared DsymbolTable cfuncs;
+
+/// Forget the functions `genCfunc` made
+void resetCfuncs()
+{
+    cfuncs = null;
+}
+
 FuncDeclaration genCfunc(Parameters* fparams, Type treturn, Identifier id, STC stc = STC.none)
 {
     FuncDeclaration fd;
     TypeFunction tf;
     Dsymbol s;
-    __gshared DsymbolTable st = null;
+    alias st = cfuncs;
 
     //printf("genCfunc(name = '%s')\n", id.toChars());
     //printf("treturn\n\t"); treturn.print();
