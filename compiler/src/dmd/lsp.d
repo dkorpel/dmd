@@ -638,20 +638,19 @@ Dsymbol symbolAt(ref Lsp lsp, Params params)
 // Analysis
 // ----------------------------------------------------------------------------
 
-version (Posix)
+/// Thrown by the fatalErrorHandler installed in lspMain when the compiler calls
+/// fatal() during an analysis, and caught in analyzeModule, so an unrecoverable
+/// analysis (e.g. a failed `static assert`) abandons that one request instead
+/// of exiting the server. An Error, because fatal() is nothrow.
+private final class LspFatal : Error
 {
-    import core.sys.posix.setjmp : jmp_buf, setjmp;
-
-    /// Recovery point for a compiler fatal() raised while analyzing a document.
-    /// analyzeModule arms this and the fatalErrorHandler installed in lspMain
-    /// longjmp()s back to it, so an unrecoverable analysis (e.g. a failed
-    /// `static assert`) abandons that one request instead of exiting the server.
-    private __gshared jmp_buf lspFatalEnv;
-    private __gshared bool lspFatalArmed;
-    private __gshared ErrorSinkCompiler lspFatalSavedSink;
-    private __gshared uint lspFatalSavedErrors;
-    private __gshared Module lspFatalModule;
+    this() nothrow { super("fatal() during analysis"); }
 }
+
+private __gshared bool lspFatalArmed;
+private __gshared ErrorSinkCompiler lspFatalSavedSink;
+private __gshared uint lspFatalSavedErrors;
+private __gshared Module lspFatalModule;
 
 /// A file the last analysis read from disk, with the bytes it saw
 struct DepFile
@@ -762,33 +761,22 @@ Module analyzeModule(ref Lsp lsp, string uri)
 
     deinitializeModule(lsp);
     Module m;
-    version (Posix)
-    {
-        // Save the pre-analysis globals where the recovery path can reach them:
-        // longjmp() unwinds past analyzeModuleImpl's scope(exit), so it cannot
-        // restore them itself.
-        lspFatalSavedSink = global.errorSink;
-        lspFatalSavedErrors = global.errors;
-        lspFatalModule = null;
-        if (setjmp(lspFatalEnv) != 0)
-        {
-            // A fatal() fired during analysis and jumped us back here.
-            lspFatalArmed = false;
-            global.errorSink = lspFatalSavedSink;
-            global.errors = lspFatalSavedErrors;
-            m = lspFatalModule;
-            lspFatalModule = null;
-        }
-        else
-        {
-            lspFatalArmed = true;
-            m = analyzeModuleImpl(lsp, uri);
-            lspFatalArmed = false;
-            lspFatalModule = null;
-        }
-    }
-    else
+    // Save the pre-analysis globals where the recovery path can reach them:
+    // an Error may skip analyzeModuleImpl's scope(exit).
+    lspFatalSavedSink = global.errorSink;
+    lspFatalSavedErrors = global.errors;
+    lspFatalModule = null;
+    lspFatalArmed = true;
+    try
         m = analyzeModuleImpl(lsp, uri);
+    catch (LspFatal)
+    {
+        global.errorSink = lspFatalSavedSink;
+        global.errors = lspFatalSavedErrors;
+        m = lspFatalModule;
+    }
+    lspFatalArmed = false;
+    lspFatalModule = null;
 
     if (m)
         lsp.cache = Analysis(true, uri, text, m, collectDeps(lsp));
@@ -880,8 +868,7 @@ private Module analyzeModuleImpl(ref Lsp lsp, string uri)
     m = m.parse();
     if (!m)
         return null;
-    version (Posix)
-        lspFatalModule = m;
+    lspFatalModule = m;
     m.importedFrom = m;
     m.importAll(null);
 
@@ -1984,22 +1971,17 @@ int lspMain()
     // That is fine for a one-shot compile but fatal (literally) for a long-lived
     // language server: a single bad file, or a transient false error while the
     // user is mid-edit, would kill it. While an analysis is in progress we route
-    // fatal() back to the recovery point armed in analyzeModule instead (see
-    // lspFatalEnv), abandoning just that analysis. Outside an analysis we let
-    // fatal() exit normally.
-    version (Posix)
-    {
-        import dmd.errors : fatalErrorHandler;
-        import core.sys.posix.setjmp : longjmp;
-        fatalErrorHandler = () {
-            if (lspFatalArmed)
-            {
-                lspFatalArmed = false;
-                longjmp(lspFatalEnv, 1); // does not return
-            }
-            return false; // not analyzing: allow the normal exit
-        };
-    }
+    // fatal() back to analyzeModule instead (see LspFatal), abandoning just
+    // that analysis. Outside an analysis we let fatal() exit normally.
+    import dmd.errors : fatalErrorHandler;
+    fatalErrorHandler = () {
+        if (lspFatalArmed)
+        {
+            lspFatalArmed = false;
+            throw new LspFatal();
+        }
+        return false; // not analyzing: allow the normal exit
+    };
 
     version (CRuntime_Microsoft)
     {

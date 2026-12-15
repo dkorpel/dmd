@@ -373,6 +373,14 @@ immutable Case[] cases = [
         script: (ref c) {},
         expected: [`"relatedInformation":[`, `"range":{"start":{"line":2,"character":5}`, `declared here`],
     },
+    // A failing static assert calls fatal(), which abandons the analysis
+    // instead of ending the server
+    {
+        name: "diagnostics-fatal",
+        source: "module diag_fatal;\n\nstatic assert(0);\nvoid f() {}\n",
+        script: (ref c) { c.documentSymbol(); },
+        expected: ["static assert:  `0` is false", `"name":"f"`],
+    },
     // Errors in an imported module are published under that module's URI
     {
         name: "diagnostics-other-file",
