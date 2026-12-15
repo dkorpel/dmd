@@ -1652,6 +1652,8 @@ private void resolveHelper(TypeQualified mt, Loc loc, Scope* sc, Dsymbol s, Dsym
 
         if (sm.isAliasDeclaration)
             sm.checkDeprecated(loc, sc);
+        if (onTypeResolved && id.dyncast() == DYNCAST.identifier)
+            onTypeResolved(null, sm, cast(Identifier) id, mt.identLoc(i));
         s = sm.toAlias();
     }
 
@@ -5791,8 +5793,8 @@ void resolve(Type mt, Loc loc, Scope* sc, out Expression pe, out Type pt, out Ds
         mt.resolveHelper(loc, sc, s, scopesym, pe, pt, ps, intypeid);
         if (pt)
             pt = pt.addMod(mt.mod);
-        if (pt && onTypeResolved)
-            onTypeResolved(pt, null, mt.ident, mt.loc.isValid ? mt.loc : loc);
+        if ((pt || s) && onTypeResolved)
+            onTypeResolved(pt, s, mt.ident, mt.loc.isValid ? mt.loc : loc);
     }
 
     void visitInstance(TypeInstance mt)

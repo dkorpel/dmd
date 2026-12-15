@@ -940,8 +940,12 @@ private string hoverText(Dsymbol s)
         s = td;
     OutBuffer hover;
     hover.writestring("```d\n");
+    auto ad = s.isAliasDeclaration();
+    Dsymbol target = ad ? ad.aliassym : null;
     if (auto td = s.isTemplateDeclaration())
         hover.writestring(td.toChars());
+    else if (target && target.ident && !target.isFuncLiteralDeclaration())
+        hover.printf("alias %s = %s", ad.ident.toChars(), target.toPrettyChars()); // hdrgen drops the qualification
     else if (s.isDeclaration())
     {
         HdrGenState hgs;

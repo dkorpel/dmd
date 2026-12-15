@@ -122,6 +122,22 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(3, 15); },
         expected: [`"uri":"file://`, `"line":2`, `"character":7`],
     },
+    // Each part of a qualified type `A.B` resolves, also when it names an
+    // expression (an enum member) rather than a type
+    {
+        name: "definition-qualified-type",
+        source: "module def_qual;\n\nenum E { a, b }\nstruct S { struct In { int z; } }\nalias A = E.b;\nS.In g;\n",
+        script: (ref c) { c.definition(4, 10); c.definition(4, 12); c.definition(5, 0); c.definition(5, 3); },
+        expected: [`{"line":2,"character":5}`, `{"line":2,"character":12}`,
+            `{"line":3,"character":7}`, `{"line":3,"character":18}`],
+    },
+    // Hover on an alias of a symbol shows the qualified target
+    {
+        name: "hover-alias-qualified",
+        source: "module hover_alias;\n\nenum E { a, b }\nalias A = E.b;\n",
+        script: (ref c) { c.hover(3, 6); c.hover(3, 12); },
+        expected: ["```d\\nalias A = hover_alias.E.b\\n```", "```d\\nE b = E.b\\n```"],
+    },
     // Member completion after `s.` lists the struct's fields and methods,
     // even though `s.` at the end of a block is incomplete source
     {
