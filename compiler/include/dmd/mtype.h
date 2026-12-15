@@ -557,7 +557,8 @@ public:
     // array of Identifier and TypeInstance,
     // representing ident.ident!tiargs.ident. ... etc.
     Objects idents;
-
+    // where each of `idents` is written, `Loc.initial` when unknown
+    Array<Loc> identLocs;
 
     void accept(Visitor *v) override { v->visit(this); }
 };

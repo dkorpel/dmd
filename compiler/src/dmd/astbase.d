@@ -4281,7 +4281,7 @@ struct ASTBase
             this.loc = loc;
         }
 
-        final void addIdent(Identifier id)
+        final void addIdent(Identifier id, Loc loc = Loc.initial)
         {
             idents.push(id);
         }

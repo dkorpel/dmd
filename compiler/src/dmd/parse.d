@@ -2057,7 +2057,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                 if (!tqual)
                     tqual = new AST.TypeIdentifier(loc, id);
                 else
-                    tqual.addIdent(id);
+                    tqual.addIdent(id, loc);
             }
 
             if (token.value != TOK.dot)
@@ -4177,7 +4177,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                         tid.addInst(tempinst);
                     }
                     else
-                        tid.addIdent(id);
+                        tid.addIdent(id, loc);
                     continue;
                 }
             case TOK.leftBracket:

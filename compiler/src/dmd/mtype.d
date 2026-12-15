@@ -33,6 +33,7 @@ import dmd.id;
 import dmd.identifier;
 import dmd.location;
 import dmd.common.outbuffer;
+import dmd.root.array;
 import dmd.root.rmem;
 import dmd.rootobject;
 import dmd.root.stringtable;
@@ -80,7 +81,7 @@ Type toBaseTypeNonSemantic(Type _this)
 Expression typeToExpressionHelper(TypeQualified t, Expression e, size_t i = 0)
 {
     //printf("toExpressionHelper(e = %s %s)\n", EXPtoString(e.op).ptr, e.toChars());
-    foreach (id; t.idents[i .. t.idents.length])
+    foreach (j, id; t.idents[i .. t.idents.length])
     {
         //printf("\t[%d] e: '%s', id: '%s'\n", i, e.toChars(), id.toChars());
 
@@ -88,7 +89,8 @@ Expression typeToExpressionHelper(TypeQualified t, Expression e, size_t i = 0)
         {
             // ... '. ident'
             case DYNCAST.identifier:
-                e = new DotIdExp(e.loc, e, cast(Identifier)id);
+                const identLoc = t.identLoc(i + j);
+                e = new DotIdExp(e.loc, e, cast(Identifier)id, identLoc.isValid ? identLoc : e.loc);
                 break;
 
             // ... '. name!(tiargs)'
@@ -1641,6 +1643,9 @@ extern (C++) abstract class TypeQualified : Type
     // representing ident.ident!tiargs.ident. ... etc.
     Objects idents;
 
+    // where each of `idents` is written, `Loc.initial` when unknown
+    Array!Loc identLocs;
+
     final extern (D) this(TY ty, Loc loc)
     {
         super(ty);
@@ -1655,6 +1660,9 @@ extern (C++) abstract class TypeQualified : Type
     {
         //printf("TypeQualified::syntaxCopyHelper(%s) %s\n", t.toChars(), toChars());
         idents.setDim(t.idents.length);
+        identLocs.setDim(t.identLocs.length);
+        foreach (i, l; t.identLocs)
+            identLocs[i] = l;
         for (size_t i = 0; i < idents.length; i++)
         {
             RootObject id = t.idents[i];
@@ -1689,19 +1697,32 @@ extern (C++) abstract class TypeQualified : Type
         }
     }
 
-    extern (D) final void addIdent(Identifier ident)
+    extern (D) final void addIdent(Identifier ident, Loc loc = Loc.initial)
     {
-        idents.push(ident);
+        push(ident, loc);
     }
 
     extern (D) final void addInst(TemplateInstance inst)
     {
-        idents.push(inst);
+        push(inst, inst.loc);
     }
 
     extern (D) final void addIndex(RootObject e)
     {
-        idents.push(e);
+        push(e, Loc.initial);
+    }
+
+    /// Where `idents[i]` is written, or `Loc.initial` when unknown
+    extern (D) final Loc identLoc(size_t i)
+    {
+        return i < identLocs.length ? identLocs[i] : Loc.initial;
+    }
+
+    extern (D) private void push(RootObject id, Loc loc)
+    {
+        idents.push(id);
+        identLocs.setDim(idents.length);
+        identLocs[idents.length - 1] = loc;
     }
 
     override void accept(Visitor v)
