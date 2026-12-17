@@ -3805,7 +3805,8 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         else
         {
             error("`;` expected");
-            nextToken();
+            if (!atRecoveryPoint())
+                nextToken();
         }
 
         return decldefs;

@@ -11,6 +11,7 @@ fail_compilation/testsemi.d(135): Error: semicolon needed to end declaration of 
 fail_compilation/testsemi.d(134):        `b` declared here
 fail_compilation/testsemi.d(137): Error: expression expected, not `foreach`
 fail_compilation/testsemi.d(137): Error: found `foreach` when expecting `;` following `return` statement
+fail_compilation/testsemi.d(141): Error: `;` expected
 ---
  */
 
@@ -54,3 +55,6 @@ void test3(int a)
     return
     foreach (i; 0 .. a) {}
 }
+
+import nonexistent : sym
+int test4;
