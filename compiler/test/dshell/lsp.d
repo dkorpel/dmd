@@ -53,6 +53,12 @@ int main()
 // Test cases
 // ----------------------------------------------------------------------------
 
+enum reanalysisSource = "module recache;\nimport core.stdc.stdarg;\n"
+    ~ "pragma(printf) extern(C) int myprintf(const(char)* fmt, va_list ap);\n"
+    ~ "struct H { int x; size_t toHash() const nothrow @safe { return x; } }\n"
+    ~ "void f()\n{\n    int[H] aa;\n    aa[H(1)] = 2;\n    int[4] x, y, z;\n    x[] = y[] + z[];\n"
+    ~ "    if (!undefinedThing) {}\n}\n";
+
 struct Case
 {
     string name;
@@ -394,6 +400,14 @@ immutable Case[] cases = [
             c.documentSymbol();
         },
         expected: [`"name":"g"`],
+    },
+    // Types cached by the frontend in one analysis aren't reused by the next
+    {
+        name: "reanalysis-cached-types",
+        source: reanalysisSource,
+        script: (ref c) { c.didChange(reanalysisSource ~ "\n"); c.documentSymbol(); },
+        expected: [`undefined identifier`, `"name":"f"`],
+        absent: [`must have signature`, `error instantiating`, `boolean value`],
     },
     // An import of a document that is open in the editor sees the editor's
     // text, not the file on disk
