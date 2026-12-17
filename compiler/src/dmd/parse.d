@@ -170,9 +170,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
             nextToken();
         }
 
-        if (token.value != TOK.semicolon)
-            error("`;` expected following module declaration instead of `%s`", token.toChars());
-        nextToken();
+        check(TOK.semicolon, "module declaration");
         addComment(mod, comment);
 
         return true;
@@ -2084,9 +2082,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         }
 
         tm = new AST.TemplateMixin(locMixin, name, tqual, tiargs);
-        if (token.value != TOK.semicolon)
-            error("`;` expected after `mixin`");
-        nextToken();
+        check(TOK.semicolon, "template mixin");
 
         return tm;
     }

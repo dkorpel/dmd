@@ -1,5 +1,6 @@
 /* TEST_OUTPUT:
 ---
+fail_compilation/testsemi.d(101): Error: found `static` when expecting `;` following module declaration
 fail_compilation/testsemi.d(102): Error: found `int` when expecting `;` following static assert
 fail_compilation/testsemi.d(109): Error: found `alias` when expecting `;` following alias reassignment
 fail_compilation/testsemi.d(112): Error: found `}` when expecting `;` following invariant
@@ -12,8 +13,11 @@ fail_compilation/testsemi.d(134):        `b` declared here
 fail_compilation/testsemi.d(137): Error: expression expected, not `foreach`
 fail_compilation/testsemi.d(137): Error: found `foreach` when expecting `;` following `return` statement
 fail_compilation/testsemi.d(141): Error: `;` expected
+fail_compilation/testsemi.d(144): Error: found `int` when expecting `;` following template mixin
 ---
  */
+
+module testsemi
 
 #line 100
 
@@ -58,3 +62,6 @@ void test3(int a)
 
 import nonexistent : sym
 int test4;
+
+mixin Foo!int
+int test5;
