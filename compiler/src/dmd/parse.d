@@ -9123,8 +9123,8 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
             e = new AST.ErrorExp();
             // don't skip tokens that are unlikely to be part of the current expression
             if (token.value != TOK.rightBracket &&
-                token.value != TOK.rightCurly &&
-                token.value != TOK.semicolon)
+                token.value != TOK.semicolon &&
+                !atRecoveryPoint())
                 nextToken();
             break;
         }

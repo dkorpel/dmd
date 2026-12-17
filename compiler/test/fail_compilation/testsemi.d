@@ -6,6 +6,11 @@ fail_compilation/testsemi.d(112): Error: found `}` when expecting `;` following 
 fail_compilation/testsemi.d(117): Error: found `int` when expecting `;` following `alias Identifier this`
 fail_compilation/testsemi.d(123): Error: found `int` when expecting `;` following mixin
 fail_compilation/testsemi.d(129): Error: found `int` when expecting `;` following `import` Expression
+fail_compilation/testsemi.d(135): Error: expression expected, not `if`
+fail_compilation/testsemi.d(135): Error: semicolon needed to end declaration of `b`, instead of `if`
+fail_compilation/testsemi.d(134):        `b` declared here
+fail_compilation/testsemi.d(137): Error: expression expected, not `foreach`
+fail_compilation/testsemi.d(137): Error: found `foreach` when expecting `;` following `return` statement
 ---
  */
 
@@ -40,4 +45,12 @@ void test2()
 {
     import(1)
     int z;
+}
+
+void test3(int a)
+{
+    int b =
+    if (a) { b = 1; }
+    return
+    foreach (i; 0 .. a) {}
 }
