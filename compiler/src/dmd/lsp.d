@@ -22,6 +22,7 @@ import dmd.dclass;
 import dmd.declaration;
 import dmd.denum;
 import dmd.dimport;
+import dmd.dinterpret : ctfeDeinitialize;
 import dmd.dmodule;
 import dmd.dscope;
 import dmd.dstruct;
@@ -833,10 +834,6 @@ private Module analyzeModuleImpl(ref Lsp lsp, string uri)
     Module._init();
     Loc._init();
     Expression._init();
-    Dsymbol.deinitialize();
-    EscapeState.reset();
-    StructDeclaration.xerreq = null;
-    StructDeclaration.xerrcmp = null;
     hookRefs = null;
     failedCalls = null;
     memberAccesses = null;
@@ -914,6 +911,14 @@ void deinitializeModule(ref Lsp lsp)
     Module.deinitialize();
     FuncDeclaration.lastMain = null;
     global.fileManager = new FileManager();
+    Dsymbol.deinitialize();
+    EscapeState.reset();
+    StructDeclaration.xerreq = null;
+    StructDeclaration.xerrcmp = null;
+    TemplateValueParameter.edummies = null;
+    TemplateTypeParameter.tdummy = null;
+    TemplateAliasParameter.sdummy = null;
+    ctfeDeinitialize();
 
     // The previous analysis is now unreachable garbage. dmd runs with the
     // collecting GC under -lsp (see main.d), but its default schedule lets that

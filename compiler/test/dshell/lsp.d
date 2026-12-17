@@ -937,11 +937,10 @@ void runStress()
     {
         enum size_t memCapKiB = 16 * 1024 * 1024; // 16 GiB RLIMIT_AS
         enum int rounds = 600;
-        // With the per-analysis GC collection in place, peak RSS on this tiny
-        // module settles a few hundred MiB and its growth decelerates. A real
-        // unbounded leak (every analysis retained) blows past this limit within
-        // a few hundred rounds. The 16 GiB cap above is the hard backstop.
-        enum size_t peakLimitKiB = 2 * 1024 * 1024; // 2 GiB
+        // Peak RSS on this tiny module stays around 30 MiB. A leak that retains
+        // every analysis blows past this limit within a few hundred rounds.
+        // The 16 GiB cap above is the hard backstop.
+        enum size_t peakLimitKiB = 256 * 1024; // 256 MiB
 
         const dir = buildPath(Vars.OUTPUT_BASE, "lsp");
         if (!exists(dir))
@@ -955,7 +954,8 @@ void runStress()
                 "module stress;\n\n"
               ~ "struct S { int field; void method() {} }\n\n"
               ~ "int compute() { return %d; }\n\n"
-              ~ "void main() {\n    S s;\n    s.\n}\n", n);
+              ~ "void main() {\n    S s;\n    s.\n}\n"
+              ~ "enum size = 4;\nbyte[size] buffer;\n", n);
         }
 
         std.file.write(path, sourceFor(0));
