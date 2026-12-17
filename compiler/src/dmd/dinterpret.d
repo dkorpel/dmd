@@ -221,6 +221,12 @@ public extern (C++) void printCtfePerformanceStats()
     }
 }
 
+/// Called by `deinitializeDMD` to reset global state
+public void ctfeDeinitialize()
+{
+    ctfeGlobals = CtfeGlobals.init;
+}
+
 /**************************
  */
 

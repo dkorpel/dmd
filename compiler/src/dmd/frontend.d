@@ -167,6 +167,7 @@ application.
 */
 void deinitializeDMD()
 {
+    import dmd.dinterpret : ctfeDeinitialize;
     import dmd.dmodule : Module;
     import dmd.dsymbol : Dsymbol;
     import dmd.escape : EscapeState;
@@ -193,6 +194,7 @@ void deinitializeDMD()
     Objc.deinitialize();
     Dsymbol.deinitialize();
     EscapeState.reset();
+    ctfeDeinitialize();
     DFAAllocator.deinitialize();
 }
 
