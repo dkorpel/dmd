@@ -656,6 +656,25 @@ immutable Case[] cases = [
         expected: [`"label":"take(int count, string label)"`],
     },
     {
+        name: "signatureHelp-ufcs-unclosed",
+        source: "module sig_ufcs_open;\n\nstruct T {}\nint sem(T t, int loc, string sc) { return 0; }\nvoid f(T t)\n{\n    t.sem(\n    return;\n}\n",
+        script: (ref c) { c.signatureHelp(6, 10); },
+        expected: [`"label":"sem(T t, int loc, string sc)"`, `"activeParameter":1`],
+    },
+    {
+        name: "signatureHelp-inner-call-ended",
+        source: "module sig_inner;\n\nint foo(int a, int b) { return a; }\nint bar(int c) { return c; }\nvoid f() { foo(bar(1), 2); }\n",
+        script: (ref c) { c.signatureHelp(4, 23); },
+        expected: [`"label":"foo(int a, int b)"`, `"activeParameter":1`],
+        absent: ["bar(int c)"],
+    },
+    {
+        name: "definition-failed-call-receiver",
+        source: "module def_recv;\n\nstruct T {}\nint sem(T t, int loc, string sc) { return 0; }\nvoid f(T t, int x)\n{\n    t.sem(x, );\n}\n",
+        script: (ref c) { c.definition(6, 4); c.definition(6, 10); },
+        expected: [`"line":4,"character":9`, `"line":4,"character":16`],
+    },
+    {
         name: "recovery-return-dangling-dot",
         source: "module rec_ret;\n\nstruct P { static int get() { return 1; } }\nint f(int x)\n{\n    if (x)\n    {\n        return P.\n    }\n    return 0;\n}\nint g() { return P.get(); }\n",
         script: (ref c) { c.completion(7, 17); c.definition(11, 19); },

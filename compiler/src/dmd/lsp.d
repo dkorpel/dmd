@@ -599,6 +599,17 @@ OccurrenceVisitor collectOccurrences(Module m)
 {
     auto visitor = new OccurrenceVisitor();
     visitor.visit(m);
+    foreach (fc; failedCalls)
+    {
+        if (auto dve = fc.call.e1.isDotVarExp())
+            dve.e1.accept(visitor);
+        else if (auto die = fc.call.e1.isDotIdExp())
+            die.e1.accept(visitor);
+        if (fc.call.arguments)
+            foreach (arg; *fc.call.arguments)
+                if (arg)
+                    arg.accept(visitor);
+    }
     visitor.occurrences ~= hookRefs;
     return visitor;
 }
@@ -708,6 +719,8 @@ private void recordTypeResolved(Type t, Dsymbol s, Identifier ident, Loc loc)
 
 private void recordFailedCall(CallExp ce, FuncDeclaration callee)
 {
+    if (global.gag)
+        return;
     failedCalls ~= FailedCall(ce, callee);
 }
 
@@ -1303,25 +1316,48 @@ private FuncDeclaration[] overloadsOf(FuncDeclaration fd)
 void signatureHelp(ref Lsp lsp, Params params, ref OutBuffer buf)
 {
     SourceLoc cursor = toSourceLoc(params.textDocument.uri, params.position);
-    CallExp call;
-    FuncDeclaration callee;
-    void consider(CallExp ce, FuncDeclaration f)
+    static bool before(SourceLoc a, SourceLoc b)
     {
-        SourceLoc sl = SourceLoc(ce.loc);
-        if (!f || sl.filename != rootFilename || sl.line != cursor.line || sl.column > cursor.column)
-            return;
-        if (!call || SourceLoc(call.loc).column < sl.column)
-        {
-            call = ce;
-            callee = f;
-        }
+        return a.line < b.line || (a.line == b.line && a.column < b.column);
     }
+    FailedCall[] candidates;
     if (Module m = analyzeModule(lsp, params.textDocument.uri))
     {
         foreach (ce; collectOccurrences(m).calls)
-            consider(ce, ce.f);
-        foreach (fc; failedCalls)
-            consider(fc.call, fc.callee);
+            candidates ~= FailedCall(ce, ce.f);
+        candidates ~= failedCalls;
+    }
+    // A call ended before the cursor when an enclosing call has an argument
+    // starting between them
+    bool ended(CallExp ce)
+    {
+        SourceLoc sl = SourceLoc(ce.loc);
+        foreach (outer; candidates)
+        {
+            if (!outer.call.arguments || !before(SourceLoc(outer.call.loc), sl))
+                continue;
+            foreach (arg; *outer.call.arguments)
+            {
+                SourceLoc al = SourceLoc(arg.loc);
+                if (al.line && before(sl, al) && !before(cursor, al))
+                    return true;
+            }
+        }
+        return false;
+    }
+    CallExp call;
+    FuncDeclaration callee;
+    foreach (c; candidates)
+    {
+        SourceLoc sl = SourceLoc(c.call.loc);
+        if (!c.callee || sl.filename != rootFilename || sl.line != cursor.line || sl.column >= cursor.column)
+            continue;
+        if (call && SourceLoc(call.loc).column >= sl.column)
+            continue;
+        if (ended(c.call))
+            continue;
+        call = c.call;
+        callee = c.callee;
     }
 
     FuncDeclaration[] overloads;
@@ -1334,17 +1370,23 @@ void signatureHelp(ref Lsp lsp, Params params, ref OutBuffer buf)
         if (auto ctor = callee.isCtorDeclaration())
             if (auto ad = ctor.isMember())
                 name = ad.ident.toString();
+        SourceLoc paren = SourceLoc(call.loc);
+        int typed;
         if (call.arguments)
         {
             foreach (arg; *call.arguments)
             {
                 SourceLoc al = SourceLoc(arg.loc);
-                if (al.line < cursor.line || (al.line == cursor.line && al.column <= cursor.column))
+                if (al.line == 0)
+                    continue;
+                if (before(al, paren))
                     activeParam++;
+                else if (!before(cursor, al))
+                    typed++;
             }
         }
-        if (activeParam)
-            activeParam--;
+        if (typed)
+            activeParam += typed - 1;
     }
 
     int activeSig = 0;

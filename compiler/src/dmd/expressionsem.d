@@ -2412,18 +2412,23 @@ private void lspRecordCallee(CallExp ce, Expression e1)
     if (!onConstantFold || !e1)
         return;
     Declaration callee;
+    Loc loc = e1.loc;
     if (auto dve = e1.isDotVarExp())
     {
         callee = dve.var;
-        onConstantFold(callee, dve.identLoc.isValid ? dve.identLoc : dve.loc);
+        if (dve.identLoc.isValid)
+            loc = dve.identLoc;
     }
     else if (auto ve = e1.isVarExp())
-    {
         callee = ve.var;
-        onConstantFold(callee, ve.loc);
-    }
-    if (onFailedCall && callee && callee.isFuncDeclaration())
-        onFailedCall(ce, callee.isFuncDeclaration());
+    else if (auto se = e1.isDsymbolExp())
+        callee = se.s.isDeclaration();
+    if (!callee)
+        return;
+    onConstantFold(callee, loc);
+    if (onFailedCall)
+        if (auto fd = callee.isFuncDeclaration())
+            onFailedCall(ce, fd);
 }
 
 /******************************
@@ -2493,8 +2498,20 @@ private Expression resolveUFCS(Scope* sc, CallExp ce)
             if (arrayExpressionSemantic(ce.arguments.peekSlice(), sc))
             {
                 if (onConstantFold)
+                {
                     if (Expression ey = die.dotIdSemanticProp(sc, 1))
                         lspRecordCallee(ce, ey);
+                    else
+                    {
+                        const errors = global.startGagging();
+                        Expression ef = searchUFCS(sc, die, ident);
+                        global.endGagging(errors);
+                        auto ufcs = new CallExp(ce.loc, ef, ce.arguments ? ce.arguments.copy() : new Expressions());
+                        ufcs.arguments.shift(eleft);
+                        ufcs.isUfcsRewrite = true;
+                        lspRecordCallee(ufcs, ef);
+                    }
+                }
                 return ErrorExp.get();
             }
 
