@@ -188,10 +188,11 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         AST.Dsymbol lastDecl = mod;
         AST.Dsymbols* decldefs = parseDeclDefs(0, &lastDecl);
 
-        if (token.value == TOK.rightCurly)
+        while (token.value == TOK.rightCurly)
         {
             error("unmatched closing brace");
-            return errorReturn();
+            nextToken();
+            decldefs.append(parseDeclDefs(0, &lastDecl));
         }
 
         if (token.value != TOK.endOfFile)
@@ -6366,15 +6367,15 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                         // parser retry from it (e.g. an incomplete `e.` followed by
                         // another statement while editing).
                     }
-                    else
+                    else if (token.value != TOK.semicolon)
                     {
-                        if (token.value != TOK.semicolon)
-                        {
-                            error("found `%s` when expecting `;` following expression", token.toChars());
-                            eSink.errorSupplemental(exp.loc, "expression: `%s`", exp.toChars());
-                        }
-                        nextToken();
+                        error("found `%s` when expecting `;` following expression", token.toChars());
+                        eSink.errorSupplemental(exp.loc, "expression: `%s`", exp.toChars());
+                        if (!atRecoveryPoint())
+                            nextToken();
                     }
+                    else
+                        nextToken();
                 }
                 s = new AST.ExpStatement(loc, exp);
                 break;
@@ -7573,6 +7574,11 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         return s;
     }
 
+    private bool atRecoveryPoint()
+    {
+        return token.value == TOK.rightCurly || token.loc.linnum != prevloc.linnum;
+    }
+
     /**********************************
      * Issue error if the current token is not `value`,
      * advance to next token.
@@ -7583,7 +7589,11 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
     void check(Loc loc, TOK value)
     {
         if (token.value != value)
+        {
             error(loc, "found `%s` when expecting `%s`", token.toChars(), Token.toChars(value));
+            if (value == TOK.semicolon && atRecoveryPoint())
+                return;
+        }
         nextToken();
     }
 
@@ -7608,7 +7618,11 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
     void check(TOK value, const(char)* string)
     {
         if (token.value != value)
+        {
             error(token.loc, "found `%s` when expecting `%s` following %s", token.toChars(), Token.toChars(value), string);
+            if (value == TOK.semicolon && atRecoveryPoint())
+                return;
+        }
         nextToken();
     }
 
@@ -9932,13 +9946,9 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
 
         nextToken();
 
-        while (token.value != endtok && token.value != TOK.endOfFile)
+        while (token.value != endtok && token.value != TOK.endOfFile &&
+               token.value != TOK.rightCurly && token.value != TOK.semicolon)
         {
-            if (token.value == TOK.rightCurly || token.value == TOK.semicolon)
-            {
-                error("found `%s` when expecting `%s`", token.toChars(), Token.toChars(endtok));
-                return;
-            }
             if (peekNext() == TOK.colon)
             {
                 // Named argument `name: exp`
@@ -9965,7 +9975,10 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
 
             nextToken(); //comma
         }
-        check(endtok);
+        if (token.value == TOK.rightCurly || token.value == TOK.semicolon)
+            error("found `%s` when expecting `%s`", token.toChars(), Token.toChars(endtok));
+        else
+            check(endtok);
     }
 
     /*******************************************

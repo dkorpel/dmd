@@ -3,6 +3,7 @@
 fail_compilation/test22899.c(105): Error: expression expected, not `)`
 fail_compilation/test22899.c(105): Error: found `;` when expecting `)`
 fail_compilation/test22899.c(106): Error: found `}` when expecting `;` following statement
+fail_compilation/test22899.c(106): Error: no type for declarator before `}`
 ---
 */
 
