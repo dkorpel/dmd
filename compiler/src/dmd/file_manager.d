@@ -14,6 +14,7 @@ import core.stdc.stdio;
 import dmd.common.outbuffer;
 import dmd.root.stringtable : StringTable, StringValue;
 import dmd.root.file : File;
+import dmd.root.rmem : mem;
 import dmd.root.filename : FileName, isDirSeparator;
 import dmd.root.string : toDString;
 import dmd.globals : mars_ext, hdr_ext, i_ext, h_ext, c_ext, ImportPathInfo;
@@ -310,7 +311,7 @@ nothrow:
         buf.write32(0);         // terminating dchar 0
 
         const length = buf.length;
-        const ubyte[] fb = cast(ubyte[])(buf.extractSlice()[0 .. length - 4]);
+        const ubyte[] fb = cast(ubyte[]) (mem.isGCEnabled ? buf[].dup : buf.extractSlice())[0 .. length - 4];
         if (files.insert(name, fb) is null)
             assert(0, "Insert after lookup failure should never return `null`");
 
