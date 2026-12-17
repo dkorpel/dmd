@@ -674,7 +674,15 @@ struct ScopeRecord
     ScopeDsymbol[] chain;
 }
 
+/// A call recorded by `onFailedCall`: resolution failed, so it is not in the AST
+struct FailedCall
+{
+    CallExp call;
+    FuncDeclaration callee;
+}
+
 private __gshared Occurrence[] hookRefs;
+private __gshared FailedCall[] failedCalls;
 private __gshared MemberAccess[] memberAccesses;
 private __gshared ScopeRecord[] scopeRecords;
 private __gshared const(char)[] rootFilename;
@@ -696,6 +704,11 @@ private void recordTypeResolved(Type t, Dsymbol s, Identifier ident, Loc loc)
         ts = s;
     if (ts)
         recordConstantFold(ts, loc);
+}
+
+private void recordFailedCall(CallExp ce, FuncDeclaration callee)
+{
+    failedCalls ~= FailedCall(ce, callee);
 }
 
 private void recordMemberLookup(Expression e1, Identifier ident, Loc loc, Loc identLoc)
@@ -806,11 +819,13 @@ private Module analyzeModuleImpl(ref Lsp lsp, string uri)
     Module._init();
     Loc._init();
     hookRefs = null;
+    failedCalls = null;
     memberAccesses = null;
     scopeRecords = null;
     lsp.eSink.clear();
     onConstantFold = &recordConstantFold;
     onTypeResolved = &recordTypeResolved;
+    onFailedCall = &recordFailedCall;
     onMemberLookup = &recordMemberLookup;
     onScopeEntered = &recordScopeEntered;
 
@@ -873,6 +888,7 @@ void deinitializeModule(ref Lsp lsp)
 {
     lsp.cache = Analysis.init;
     hookRefs = null;
+    failedCalls = null;
     memberAccesses = null;
     scopeRecords = null;
     Type_init();
@@ -1288,16 +1304,24 @@ void signatureHelp(ref Lsp lsp, Params params, ref OutBuffer buf)
 {
     SourceLoc cursor = toSourceLoc(params.textDocument.uri, params.position);
     CallExp call;
+    FuncDeclaration callee;
+    void consider(CallExp ce, FuncDeclaration f)
+    {
+        SourceLoc sl = SourceLoc(ce.loc);
+        if (!f || sl.filename != rootFilename || sl.line != cursor.line || sl.column > cursor.column)
+            return;
+        if (!call || SourceLoc(call.loc).column < sl.column)
+        {
+            call = ce;
+            callee = f;
+        }
+    }
     if (Module m = analyzeModule(lsp, params.textDocument.uri))
     {
         foreach (ce; collectOccurrences(m).calls)
-        {
-            SourceLoc sl = SourceLoc(ce.loc);
-            if (!ce.f || sl.filename != rootFilename || sl.line != cursor.line || sl.column > cursor.column)
-                continue;
-            if (!call || SourceLoc(call.loc).column < sl.column)
-                call = ce;
-        }
+            consider(ce, ce.f);
+        foreach (fc; failedCalls)
+            consider(fc.call, fc.callee);
     }
 
     FuncDeclaration[] overloads;
@@ -1305,9 +1329,9 @@ void signatureHelp(ref Lsp lsp, Params params, ref OutBuffer buf)
     int activeParam;
     if (call)
     {
-        overloads = overloadsOf(call.f);
-        name = call.f.ident.toString();
-        if (auto ctor = call.f.isCtorDeclaration())
+        overloads = overloadsOf(callee);
+        name = callee.ident.toString();
+        if (auto ctor = callee.isCtorDeclaration())
             if (auto ad = ctor.isMember())
                 name = ad.ident.toString();
         if (call.arguments)

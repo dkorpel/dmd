@@ -649,6 +649,32 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(5, 5); },
         expected: [`"line":2,"character":5`],
     },
+    {
+        name: "signatureHelp-too-few-args",
+        source: "module sig_few;\n\nvoid take(int count, string label) {}\nvoid caller()\n{\n    take(1, );\n}\n",
+        script: (ref c) { c.signatureHelp(5, 9); },
+        expected: [`"label":"take(int count, string label)"`],
+    },
+    {
+        name: "recovery-return-dangling-dot",
+        source: "module rec_ret;\n\nstruct P { static int get() { return 1; } }\nint f(int x)\n{\n    if (x)\n    {\n        return P.\n    }\n    return 0;\n}\nint g() { return P.get(); }\n",
+        script: (ref c) { c.completion(7, 17); c.definition(11, 19); },
+        expected: [`"label":"get"`, `"line":2,"character":22`],
+        absent: ["End of File"],
+    },
+    {
+        name: "recovery-unmatched-brace",
+        source: "module rec_brace;\n\nint before;\nvoid f()\n{\n}\n}\nint after;\nvoid g() { after = before; }\n",
+        script: (ref c) { c.definition(8, 11); c.definition(8, 20); },
+        expected: [`"line":7,"character":4`, `"line":2,"character":4`],
+    },
+    {
+        name: "recovery-missing-semicolon-next-line",
+        source: "module rec_semi;\n\nint g(int x) { return x; }\nvoid f(int x)\n{\n    x = g(x)\n    if (x != 0)\n        x = g(x);\n}\n",
+        script: (ref c) { c.definition(7, 12); },
+        expected: ["found `if` when expecting `;`", `"line":2,"character":4`],
+        absent: ["found `!=`"],
+    },
     // Gagged speculative errors (foreach range rewrite attempts) don't leak
     // into diagnostics or break foreach over ranges
     {

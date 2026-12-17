@@ -2407,14 +2407,23 @@ private void hookDtors(CondExp ce, Scope* sc)
 /// In LSP mode, record a use of the callee of a call whose arguments or
 /// overload resolution have errors, since the resolved callee expression
 /// won't survive in the AST.
-private void lspRecordCallee(Expression e1)
+private void lspRecordCallee(CallExp ce, Expression e1)
 {
     if (!onConstantFold || !e1)
         return;
+    Declaration callee;
     if (auto dve = e1.isDotVarExp())
-        onConstantFold(dve.var, dve.identLoc.isValid ? dve.identLoc : dve.loc);
+    {
+        callee = dve.var;
+        onConstantFold(callee, dve.identLoc.isValid ? dve.identLoc : dve.loc);
+    }
     else if (auto ve = e1.isVarExp())
-        onConstantFold(ve.var, ve.loc);
+    {
+        callee = ve.var;
+        onConstantFold(callee, ve.loc);
+    }
+    if (onFailedCall && callee && callee.isFuncDeclaration())
+        onFailedCall(ce, callee.isFuncDeclaration());
 }
 
 /******************************
@@ -2485,7 +2494,7 @@ private Expression resolveUFCS(Scope* sc, CallExp ce)
             {
                 if (onConstantFold)
                     if (Expression ey = die.dotIdSemanticProp(sc, 1))
-                        lspRecordCallee(ey);
+                        lspRecordCallee(ce, ey);
                 return ErrorExp.get();
             }
 
@@ -8043,7 +8052,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
         if (arrayExpressionSemantic(exp.arguments.peekSlice(), sc) ||
             preFunctionParameters(sc, exp.argumentList, global.errorSink))
         {
-            lspRecordCallee(exp.e1);
+            lspRecordCallee(exp, exp.e1);
             return setError();
         }
 
@@ -8305,7 +8314,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
             exp.f = resolveFuncCall(exp.loc, sc, s, tiargs, ue.e1.type, exp.argumentList, FuncResolveFlag.standard);
             if (!exp.f || exp.f.errors || exp.f.type.ty == Terror)
             {
-                lspRecordCallee(exp.e1);
+                lspRecordCallee(exp, exp.e1);
                 return setError();
             }
 
@@ -8579,7 +8588,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                 exp.f = resolveFuncCall(exp.loc, sc, dve.var, tiargs, dve.e1.type, exp.argumentList, FuncResolveFlag.overloadOnly);
                 if (!exp.f)
                 {
-                    lspRecordCallee(exp.e1);
+                    lspRecordCallee(exp, exp.e1);
                     return setError();
                 }
                 if (exp.f.needThis())
@@ -8607,7 +8616,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                     exp.isUfcsRewrite ? FuncResolveFlag.ufcs : FuncResolveFlag.standard);
                 if (!exp.f || exp.f.errors)
                 {
-                    lspRecordCallee(exp.e1);
+                    lspRecordCallee(exp, exp.e1);
                     return setError();
                 }
                 if (exp.f.needThis())
@@ -8660,7 +8669,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
 
             if (callMatch(exp.f, tf, null, exp.argumentList, 0, &errorHelper, sc) == MATCH.nomatch)
             {
-                lspRecordCallee(exp.e1);
+                lspRecordCallee(exp, exp.e1);
                 return setError();
             }
 
@@ -8750,7 +8759,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
             }
             if (!exp.f || exp.f.errors)
             {
-                lspRecordCallee(exp.e1);
+                lspRecordCallee(exp, exp.e1);
                 return setError();
             }
 

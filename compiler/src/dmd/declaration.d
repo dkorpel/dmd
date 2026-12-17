@@ -60,6 +60,11 @@ __gshared void function(Dsymbol d, Loc loc) onConstantFold;
 /// semantic (types are interned).
 __gshared void function(Type t, Dsymbol s, Identifier ident, Loc loc) onTypeResolved;
 
+/// When set (by the LSP server), called with a call whose arguments or
+/// overload resolution have errors and the function it calls, since the call
+/// won't survive in the AST.
+__gshared void function(CallExp ce, FuncDeclaration callee) onFailedCall;
+
 __gshared void function(Expression e1, Identifier ident, Loc loc, Loc identLoc) onMemberLookup;
 
 __gshared void function(Loc loc, Loc endloc, Scope* sc) onScopeEntered;
