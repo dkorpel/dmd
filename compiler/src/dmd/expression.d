@@ -608,7 +608,7 @@ extern (C++) final class IntegerExp : Expression
     static IntegerExp literal(int v)()
     {
         __gshared IntegerExp theConstant;
-        if (!theConstant)
+        if (!theConstant || theConstant.type != Type.tint32)
             theConstant = new IntegerExp(v);
         return theConstant;
     }
@@ -624,7 +624,7 @@ extern (C++) final class IntegerExp : Expression
     static IntegerExp createBool(bool b)
     {
         __gshared IntegerExp trueExp, falseExp;
-        if (!trueExp)
+        if (!trueExp || trueExp.type != Type.tbool)
         {
             trueExp = new IntegerExp(Loc.initial, 1, Type.tbool);
             falseExp = new IntegerExp(Loc.initial, 0, Type.tbool);
@@ -648,7 +648,7 @@ extern (C++) final class ErrorExp : Expression
 
     static ErrorExp get ()
     {
-        if (errorexp is null)
+        if (errorexp is null || errorexp.type != Type.terror)
             errorexp = new ErrorExp();
 
         import dmd.globals : global;

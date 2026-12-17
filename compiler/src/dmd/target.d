@@ -422,7 +422,7 @@ extern (C++) struct Target
     FPTypeProperties!double DoubleProperties;   ///
     FPTypeProperties!real_t RealProperties;     ///
 
-    private Type tvalist; // cached lazy result of va_listType()
+    package Type tvalist; // cached lazy result of va_listType()
 
     private const(Param)* params;  // cached reference to global.params
 

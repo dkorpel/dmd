@@ -135,27 +135,19 @@ Expression arrayOp(BinExp e, Scope* sc)
     auto tiargs = new Objects();
     auto args = buildArrayOp(sc, e, tiargs);
 
-    import dmd.dtemplate : TemplateDeclaration;
-    __gshared TemplateDeclaration arrayOp;
-    if (arrayOp is null)
+    Identifier idArrayOp = Identifier.idPool("_arrayOp");
+    Expression id = new IdentifierExp(e.loc, Id.empty);
+    id = new DotIdExp(e.loc, id, Id.object);
+    id = new DotIdExp(e.loc, id, idArrayOp);
+    id = id.expressionSemantic(sc);
+    auto te = id.isTemplateExp();
+    if (!te)
     {
-        // Create .object._arrayOp
-        Identifier idArrayOp = Identifier.idPool("_arrayOp");
-        Expression id = new IdentifierExp(e.loc, Id.empty);
-        id = new DotIdExp(e.loc, id, Id.object);
-        id = new DotIdExp(e.loc, id, idArrayOp);
-
-        id = id.expressionSemantic(sc);
-        if (auto te = id.isTemplateExp())
-            arrayOp = te.td;
-        else
-        {
-            ObjectNotFound(e.loc, idArrayOp);   // fatal error
-            return ErrorExp.get();
-        }
+        ObjectNotFound(e.loc, idArrayOp);   // fatal error
+        return ErrorExp.get();
     }
 
-    auto fd = resolveFuncCall(e.loc, sc, arrayOp, tiargs, null, ArgumentList(args), FuncResolveFlag.standard);
+    auto fd = resolveFuncCall(e.loc, sc, te.td, tiargs, null, ArgumentList(args), FuncResolveFlag.standard);
     if (!fd || fd.errors)
         return ErrorExp.get();
     return new CallExp(e.loc, new VarExp(e.loc, fd, false), args).expressionSemantic(sc);

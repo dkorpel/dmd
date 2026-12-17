@@ -1225,6 +1225,7 @@ void Type_init()
 {
     Type.stringtable._init(14_000);
     resetCfuncs(); // their types are from the previous Type_init
+    target.tvalist = null;
 
     // Set basic types
     __gshared TY* basetab =
