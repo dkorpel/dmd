@@ -6724,7 +6724,9 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
 
         case TOK.else_:
             error("found `else` without a corresponding `if`, `version` or `debug` statement");
-            goto Lerror;
+            nextToken();
+            s = parseStatement(ParseStatementFlags.scope_);
+            break;
 
         case TOK.scope_:
             auto next = peek(&token);
