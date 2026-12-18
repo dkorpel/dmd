@@ -74,19 +74,15 @@ struct Lsp
 /// A supplemental note attached to a diagnostic, with its own location.
 struct RelatedInfo
 {
-    int line;
-    int column;
-    const(char)[] filename;
+    SourceLoc loc;
     string message;
 }
 
 /// One LSP diagnostic collected from an ErrorSink callback.
-/// `line`/`column` are 1-based (as returned by SourceLoc); 0 means "unknown".
+/// A `loc.line` of 0 means "unknown".
 struct Diagnostic
 {
-    int line;
-    int column;
-    const(char)[] filename;
+    SourceLoc loc;
     int severity; // 1=Error, 2=Warning, 3=Info, 4=Hint
     bool deprecation;
     string message;
@@ -134,7 +130,7 @@ class ErrorSinkLsp : ErrorSinkCompiler
             if (!truncated)
             {
                 truncated = true;
-                diagnostics ~= Diagnostic(0, 0, null, 1, false, "too many diagnostics, further messages suppressed");
+                diagnostics ~= Diagnostic(SourceLoc.init, 1, false, "too many diagnostics, further messages suppressed");
             }
             lastDuplicate = true;
             return;
@@ -143,15 +139,14 @@ class ErrorSinkLsp : ErrorSinkCompiler
         auto message = formatMessage(format, ap);
         foreach (ref d; diagnostics)
         {
-            if (d.line == sl.line && d.column == sl.column && d.severity == severity
-                && d.message == message && d.filename == sl.filename)
+            if (d.loc == sl && d.severity == severity && d.message == message)
             {
                 lastDuplicate = true;
                 return;
             }
         }
         lastDuplicate = false;
-        diagnostics ~= Diagnostic(sl.line, sl.column, sl.filename, severity, deprecation, message);
+        diagnostics ~= Diagnostic(sl, severity, deprecation, message);
     }
 
     private void appendToLast(Loc loc, const(char)* format, va_list ap) nothrow
@@ -163,7 +158,7 @@ class ErrorSinkLsp : ErrorSinkCompiler
         auto sl = SourceLoc(loc);
         if (sl.line > 0 && sl.filename.length)
         {
-            d.related ~= RelatedInfo(sl.line, sl.column, sl.filename, text);
+            d.related ~= RelatedInfo(sl, text);
             return;
         }
         if (d.message.length >= maxMessageLength)
@@ -359,20 +354,6 @@ const(char)[] lineSlice(const(char)[] content, int line) nothrow @nogc
     return content[start .. end];
 }
 
-/// The text of the document `filename`: the editor's copy when it is open,
-/// otherwise the copy the compiler read (or reads now) from disk.
-const(char)[] fileContent(ref Lsp lsp, const(char)[] filename)
-{
-    foreach (uri, content; lsp.openDocuments)
-    {
-        if (sameFile(uriFilename(uri), filename))
-            return content;
-    }
-    if (auto bytes = global.fileManager.getFileContents(FileName(filename)))
-        return cast(const(char)[]) bytes;
-    return null;
-}
-
 /// Whether two file names refer to the same file (one may be relative)
 bool sameFile(const(char)[] a, const(char)[] b)
 {
@@ -387,15 +368,21 @@ bool sameFile(const(char)[] a, const(char)[] b)
     return FileName.toAbsolute(nameBuf.peekChars()).toDString() == (FileName.absolute(a) ? a : b);
 }
 
-/// Convert a 1-based byte column on 1-based line `line` of `filename` to the
+/// Convert the 1-based byte column `byteColumn` on the line of `sl` to the
 /// client's 0-based column
-int clientColumn(ref Lsp lsp, const(char)[] filename, int line, int byteColumn)
+int clientColumn(ref Lsp lsp, SourceLoc sl, int byteColumn)
 {
     const col = byteColumn > 0 ? byteColumn - 1 : 0;
-    if (!lsp.utf16)
+    const content = sl.fileContent;
+    if (!lsp.utf16 || content.length == 0)
         return col;
-    auto text = lineSlice(fileContent(lsp, filename), line - 1);
-    return cast(int) utf16Length(text[0 .. col < text.length ? col : text.length]);
+    size_t start = sl.fileOffset < content.length ? sl.fileOffset : content.length;
+    while (start > 0 && content[start - 1] != '\n')
+        start--;
+    size_t end = start;
+    while (end < content.length && end - start < col && content[end] != '\n' && content[end] != '\r')
+        end++;
+    return cast(int) utf16Length(content[start .. end]);
 }
 
 /// Convert the client's 0-based column on 0-based `line` of `content` to a
@@ -416,13 +403,13 @@ Position toBytePosition(ref Lsp lsp, string uri, Position pos)
     return pos;
 }
 
-/// Write an LSP Range for `len` bytes at 1-based (line, column) in `filename`
-void writeRange(ref OutBuffer buf, ref Lsp lsp, const(char)[] filename, int line, int column, int len)
+/// Write an LSP Range for `len` bytes at `sl`
+void writeRange(ref OutBuffer buf, ref Lsp lsp, SourceLoc sl, int len)
 {
-    const start = clientColumn(lsp, filename, line, column);
-    const end = clientColumn(lsp, filename, line, column + len);
+    const start = clientColumn(lsp, sl, sl.column);
+    const end = clientColumn(lsp, sl, sl.column + len);
     buf.printf(`{"start":{"line":%d,"character":%d},"end":{"line":%d,"character":%d}}`,
-        line - 1, start, line - 1, end);
+        sl.line - 1, start, sl.line - 1, end);
 }
 
 /// Write an LSP Location JSON object for a name of `len` characters at `sl`.
@@ -431,7 +418,7 @@ void writeLocationAt(ref OutBuffer buf, ref Lsp lsp, SourceLoc sl, int len)
     buf.writestring(`{"uri":"`);
     writeFileUri(buf, sl.filename);
     buf.writestring(`","range":`);
-    writeRange(buf, lsp, sl.filename, sl.line, sl.column, len);
+    writeRange(buf, lsp, sl, len);
     buf.writestring(`}`);
 }
 
@@ -1550,8 +1537,8 @@ void semanticTokens(ref Lsp lsp, Params params, ref OutBuffer buf)
         const type = symbolTokenType(t.sym);
         if (type < 0 || (t.loc.line == prevLine && t.loc.column < prevEnd))
             continue;
-        const column = clientColumn(lsp, rootFilename, t.loc.line, t.loc.column);
-        const length = clientColumn(lsp, rootFilename, t.loc.line, t.loc.column + t.len) - column;
+        const column = clientColumn(lsp, t.loc, t.loc.column);
+        const length = clientColumn(lsp, t.loc, t.loc.column + t.len) - column;
         const mods = symbolTokenModifiers(t.sym) | (t.declaration ? SemanticTokenModifier.declaration : 0);
         if (!first)
             buf.writestring(",");
@@ -1615,22 +1602,21 @@ private bool writeDocumentSymbol(ref OutBuffer buf, ref Lsp lsp, Dsymbol s)
     if (s.isDeprecated())
         buf.writestring(`"tags":[1],`);
 
-    int endLine = sl.line;
+    SourceLoc end = sl;
     int endCol = sl.column + len;
     if (auto fd = s.isFuncDeclaration())
     {
         SourceLoc el = SourceLoc(fd.endloc);
         if (el.line > 0)
         {
-            endLine = el.line;
+            end = el;
             endCol = el.column + 1;
         }
     }
     buf.printf(`"range":{"start":{"line":%d,"character":%d},"end":{"line":%d,"character":%d}},`,
-        sl.line - 1, clientColumn(lsp, sl.filename, sl.line, sl.column),
-        endLine - 1, clientColumn(lsp, sl.filename, endLine, endCol));
+        sl.line - 1, clientColumn(lsp, sl, sl.column), end.line - 1, clientColumn(lsp, end, endCol));
     buf.writestring(`"selectionRange":`);
-    writeRange(buf, lsp, sl.filename, sl.line, sl.column, len);
+    writeRange(buf, lsp, sl, len);
 
     Dsymbols* members = null;
     if (auto ad = s.isAggregateDeclaration())
@@ -1761,7 +1747,7 @@ void documentHighlight(ref Lsp lsp, Params params, ref OutBuffer buf)
             buf.writestring(",");
         first = false;
         buf.writestring(`{"range":`);
-        writeRange(buf, lsp, r.loc.filename, r.loc.line, r.loc.column, r.len);
+        writeRange(buf, lsp, r.loc, r.len);
         buf.writestring(`,"kind":1}`);
     }
     buf.writestring(`]`);
@@ -1815,7 +1801,7 @@ string rename(ref Lsp lsp, Params params, ref OutBuffer buf)
         if (i)
             buf.writestring(",");
         buf.writestring(`{"range":`);
-        writeRange(buf, lsp, r.loc.filename, r.loc.line, r.loc.column, r.len);
+        writeRange(buf, lsp, r.loc, r.len);
         buf.writestring(`,"newText":"`);
         buf.writeJsonString(params.newName);
         buf.writestring(`"}`);
@@ -1842,8 +1828,8 @@ private void sendMessage(ref OutBuffer buf)
 private void writeDiagnostic(ref OutBuffer buf, ref Lsp lsp, ref Diagnostic d)
 {
     buf.writestring(`{"range":`);
-    if (d.line > 0)
-        writeRange(buf, lsp, d.filename, d.line, d.column, 1);
+    if (d.loc.line > 0)
+        writeRange(buf, lsp, d.loc, 1);
     else
         buf.writestring(`{"start":{"line":0,"character":0},"end":{"line":0,"character":1}}`);
     buf.printf(`,"severity":%d,"message":"`, d.severity);
@@ -1859,9 +1845,9 @@ private void writeDiagnostic(ref OutBuffer buf, ref Lsp lsp, ref Diagnostic d)
             if (i)
                 buf.writestring(",");
             buf.writestring(`{"location":{"uri":"`);
-            writeFileUri(buf, r.filename);
+            writeFileUri(buf, r.loc.filename);
             buf.writestring(`","range":`);
-            writeRange(buf, lsp, r.filename, r.line, r.column, 1);
+            writeRange(buf, lsp, r.loc, 1);
             buf.writestring(`},"message":"`);
             buf.writeJsonString(r.message);
             buf.writestring(`"}`);
@@ -1903,7 +1889,7 @@ void publishDiagnostics(ref Lsp lsp, string uri)
 
     bool isRoot(ref Diagnostic d)
     {
-        return d.line == 0 || d.filename.length == 0 || sameFile(d.filename, rootFile);
+        return d.loc.line == 0 || d.loc.filename.length == 0 || sameFile(d.loc.filename, rootFile);
     }
     sendDiagnostics(lsp, uri, diagnostics, &isRoot);
 
@@ -1913,7 +1899,7 @@ void publishDiagnostics(ref Lsp lsp, string uri)
         if (isRoot(d))
             continue;
         OutBuffer uriBuf;
-        writeFileUri(uriBuf, d.filename);
+        writeFileUri(uriBuf, d.loc.filename);
         string otherUri = uriBuf.extractSlice().idup;
         bool seen = false;
         foreach (u; published)
@@ -1922,8 +1908,8 @@ void publishDiagnostics(ref Lsp lsp, string uri)
         if (seen)
             continue;
         published ~= otherUri;
-        const(char)[] file = d.filename;
-        sendDiagnostics(lsp, otherUri, diagnostics, (ref Diagnostic x) => x.line > 0 && x.filename == file);
+        const(char)[] file = d.loc.filename;
+        sendDiagnostics(lsp, otherUri, diagnostics, (ref Diagnostic x) => x.loc.line > 0 && x.loc.filename == file);
     }
     foreach (old; lsp.publishedUris)
     {
