@@ -99,23 +99,24 @@ void semantic3(Dsymbol dsym, Scope* sc)
 /*************************************
  * Check whether semantic analysis of a function body failed.
  *
- * A statement that failed is replaced with an `ErrorStatement`, but a
- * function's top-level compound statement keeps its other statements for
- * further analysis (e.g. for IDE tooling), so look through the top level too.
+ * A statement that failed is replaced with an `ErrorStatement`. In LSP mode,
+ * compound statements keep their other statements for further analysis, so
+ * the `ErrorStatement` can be nested anywhere in the body.
  */
 private bool hasErrorStatement(Statement fbody)
 {
-    if (fbody.isErrorStatement())
-        return true;
-    if (auto cs = fbody.isCompoundStatement())
+    import dmd.visitor.statement_rewrite_walker;
+
+    extern (C++) final class ErrorFinder : StatementRewriteWalker
     {
-        foreach (s; cs.statements)
-        {
-            if (s && s.isErrorStatement())
-                return true;
-        }
+        alias visit = StatementRewriteWalker.visit;
+        bool found;
+        override void visit(ErrorStatement) { found = true; }
     }
-    return false;
+
+    scope v = new ErrorFinder();
+    v.visitStmt(fbody);
+    return v.found;
 }
 
 private extern(C++) final class Semantic3Visitor : Visitor

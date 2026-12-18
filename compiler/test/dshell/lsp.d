@@ -405,6 +405,13 @@ immutable Case[] cases = [
         script: (ref c) { c.documentSymbol(); },
         expected: ["static assert:  `0` is false", `"name":"f"`],
     },
+    // CTFE skips a function whose body has a nested statement with errors
+    {
+        name: "diagnostics-ctfe-nested-error",
+        source: "module diag_ctfe;\n\nalias bad = undefined;\nenum x = () {\n    if (true)\n        bad();\n    return 0;\n}();\n",
+        script: (ref c) {},
+        expected: ["undefined identifier `undefined`", "CTFE failed because of previous errors"],
+    },
     // Errors in an imported module are published under that module's URI
     {
         name: "diagnostics-other-file",
