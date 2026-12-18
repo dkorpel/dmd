@@ -267,8 +267,14 @@ string uriFilename(string uri)
     }
     version (Windows)
     {
+        // The form the compiler builds from -I paths, so an open document is found by imports
         if (result.length >= 3 && result[0] == '/' && result[2] == ':')
             result = result[1 .. $];
+        if (result.length >= 2 && result[1] == ':' && result[0] >= 'a' && result[0] <= 'z')
+            result[0] -= 'a' - 'A';
+        foreach (ref c; result)
+            if (c == '/')
+                c = '\\';
     }
     return cast(string) result;
 }
@@ -292,6 +298,9 @@ void writeFileUri(ref OutBuffer buf, const(char)[] filename)
     }
     foreach (char c; filename)
     {
+        version (Windows)
+            if (c == '\\')
+                c = '/';
         const unreserved = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
             || c == '-' || c == '.' || c == '_' || c == '~' || c == '/';
         version (Windows)
@@ -956,7 +965,7 @@ private string hoverText(Dsymbol s)
         hgs.hdrgen = true;
         hgs.insideAggregate = 1;
         toCBuffer(s, hover, hgs);
-        while (hover.length && (hover[hover.length - 1] == '\n' || hover[hover.length - 1] == ';'))
+        while (hover.length && (hover[hover.length - 1] == '\n' || hover[hover.length - 1] == '\r' || hover[hover.length - 1] == ';'))
             hover.setsize(hover.length - 1);
     }
     else
@@ -2334,7 +2343,15 @@ unittest
     assert(applyContentChanges(lsp, "auto s = \"\U0001F600\"; int y;\n", [ContentChange(Range(Position(0, 15), Position(0, 16)), "z")])
         == "auto s = \"\U0001F600\"z int y;\n");
 
-    assert(uriFilename("file:///home/a%20b/c%C3%A9.d") == "/home/a b/cé.d");
+    version (Windows)
+    {
+        assert(uriFilename("file:///c%3A/a/b.d") == `C:\a\b.d`);
+        OutBuffer winUri;
+        writeFileUri(winUri, `C:\a b\c.d`);
+        assert(winUri.peekChars().toDString() == "file:///C:/a%20b/c.d");
+    }
+    else
+        assert(uriFilename("file:///home/a%20b/c%C3%A9.d") == "/home/a b/cé.d");
     assert(uriFilename("untitled:x") is null);
     OutBuffer uri;
     writeFileUri(uri, "/home/a b/cé.d");

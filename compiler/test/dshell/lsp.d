@@ -13,7 +13,7 @@ module test.dshell.lsp;
 import dshell;
 
 import std.algorithm : canFind, count;
-import std.array : appender, Appender;
+import std.array : appender, Appender, replace;
 import std.conv : to;
 import std.format : format;
 import std.json : JSONValue;
@@ -792,6 +792,15 @@ struct LspClient
     private string sourcePath;
     private string dir;
 
+    // `file:///C:/x.d` on Windows: a backslash is no URI separator and a JSON escape
+    private static string fileUri(string path)
+    {
+        version (Windows)
+            return "file:///" ~ path.replace("\\", "/");
+        else
+            return "file://" ~ path;
+    }
+
     static LspClient start(string caseName, string source, string extraName = null, string extraSource = null)
     {
         // Write the source to a per-case file so the server can resolve `file://` URIs.
@@ -806,7 +815,7 @@ struct LspClient
         LspClient c;
         c.dir = dir;
         c.sourcePath = path;
-        c.uri = "file://" ~ path;
+        c.uri = fileUri(path);
         c.pipes = pipeProcess([DMD(), "-lsp", "-I" ~ dir], Redirect.stdin | Redirect.stdout);
 
         c.request("initialize", `{"processId":1,"capabilities":{}}`);
@@ -874,8 +883,8 @@ struct LspClient
     void didOpenOther(string moduleName, string text)
     {
         notify("textDocument/didOpen", format(
-            `{"textDocument":{"uri":"file://%s","languageId":"d","version":1,"text":%s}}`,
-            buildPath(dir, moduleName ~ ".d"), jsonEscape(text)));
+            `{"textDocument":{"uri":"%s","languageId":"d","version":1,"text":%s}}`,
+            fileUri(buildPath(dir, moduleName ~ ".d")), jsonEscape(text)));
     }
 
     // Overwrite a module's file on disk, behind the server's back
