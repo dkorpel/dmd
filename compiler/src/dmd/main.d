@@ -56,7 +56,7 @@ import dmd.identifier;
 import dmd.inline;
 import dmd.link;
 import dmd.location;
-import dmd.lsp;
+import dmd.lsp.server : lspMain;
 import dmd.mars;
 import dmd.mtype;
 import dmd.objc;
