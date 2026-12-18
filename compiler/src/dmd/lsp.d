@@ -610,8 +610,10 @@ Loc declarationLoc(Dsymbol s)
 }
 
 /// Every occurrence and call in `m`, plus the uses only known through frontend hooks
-OccurrenceVisitor collectOccurrences(Module m)
+OccurrenceVisitor collectOccurrences(ref Lsp lsp, Module m)
 {
+    if (lsp.cache.mod is m && lsp.cache.occurrences)
+        return lsp.cache.occurrences;
     auto visitor = new OccurrenceVisitor();
     visitor.visit(m);
     foreach (fc; failedCalls)
@@ -626,6 +628,8 @@ OccurrenceVisitor collectOccurrences(Module m)
                     arg.accept(visitor);
     }
     visitor.occurrences ~= hookRefs;
+    if (lsp.cache.mod is m)
+        lsp.cache.occurrences = visitor;
     return visitor;
 }
 
@@ -644,7 +648,7 @@ Dsymbol symbolAt(ref Lsp lsp, Params params)
     Module m = analyzeModule(lsp, params.textDocument.uri);
     if (!m)
         return null;
-    return symbolAt(collectOccurrences(m).occurrences, toSourceLoc(params.textDocument.uri, params.position));
+    return symbolAt(collectOccurrences(lsp, m).occurrences, toSourceLoc(params.textDocument.uri, params.position));
 }
 
 // ----------------------------------------------------------------------------
@@ -680,6 +684,7 @@ struct Analysis
     string text;
     Module mod;
     DepFile[] deps;
+    OccurrenceVisitor occurrences; /// computed on first use
 }
 
 /// An `e1.ident` member access recorded by `onMemberLookup`; an incomplete `e1.` has the empty identifier
@@ -920,11 +925,9 @@ void deinitializeModule(ref Lsp lsp)
     TemplateAliasParameter.sdummy = null;
     ctfeDeinitialize();
 
-    // The previous analysis is now unreachable garbage. dmd runs with the
-    // collecting GC under -lsp (see main.d), but its default schedule lets that
-    // garbage pile up between collections, so a long editing session ratchets
-    // RSS upward. Collect eagerly and hand the freed pages back to the OS to
-    // keep the server's footprint flat across thousands of edits.
+    // The previous analysis is now unreachable garbage, and lspMain disabled
+    // automatic collections: collect it and hand the freed pages back to the
+    // OS to keep the server's footprint flat across thousands of edits.
     import core.memory : GC;
     GC.collect();
     GC.minimize();
@@ -1338,7 +1341,7 @@ void signatureHelp(ref Lsp lsp, Params params, ref OutBuffer buf)
     FailedCall[] candidates;
     if (Module m = analyzeModule(lsp, params.textDocument.uri))
     {
-        foreach (ce; collectOccurrences(m).calls)
+        foreach (ce; collectOccurrences(lsp, m).calls)
             candidates ~= FailedCall(ce, ce.f);
         candidates ~= failedCalls;
     }
@@ -1523,7 +1526,7 @@ void semanticTokens(ref Lsp lsp, Params params, ref OutBuffer buf)
     Module m = analyzeModule(lsp, params.textDocument.uri);
     if (!m)
         return;
-    auto tokens = collectOccurrences(m).occurrences;
+    auto tokens = collectOccurrences(lsp, m).occurrences.dup;
     foreach (i; 1 .. tokens.length)
     {
         auto t = tokens[i];
@@ -1705,7 +1708,7 @@ private Occurrence[] findReferences(ref Lsp lsp, Params params, out Dsymbol targ
     Module m = analyzeModule(lsp, params.textDocument.uri);
     if (!m)
         return null;
-    auto occurrences = collectOccurrences(m).occurrences;
+    auto occurrences = collectOccurrences(lsp, m).occurrences;
     target = symbolAt(occurrences, toSourceLoc(params.textDocument.uri, params.position));
     if (!target || !target.ident)
         return null;
@@ -1974,6 +1977,11 @@ string applyContentChanges(ref Lsp lsp, string content, ContentChange[] changes)
 int lspMain()
 {
     import core.stdc.stdlib : atoi;
+
+    // Almost all memory is the live analysis, so automatic collections would
+    // mark it and free little; deinitializeModule collects instead.
+    import core.memory : GC;
+    GC.disable();
 
     Lsp lsp;
     lsp.eSink = new ErrorSinkLsp();
