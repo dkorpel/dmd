@@ -1772,16 +1772,17 @@ Statement statementSemanticVisit(Statement s, Scope* sc)
             fs._body = new CompoundStatement(loc, new ExpStatement(fs.param.unpack.loc, fs.param.unpack), fs._body);
         }
 
+        const paramLoc = fs.param.loc.isValid ? fs.param.loc : loc;
         if ((fs.param.storageClass & STC.ref_) && fs.param.type.equals(fs.key.type))
         {
             fs.key.range = null;
-            auto v = new AliasDeclaration(loc, fs.param.ident, fs.key);
+            auto v = new AliasDeclaration(paramLoc, fs.param.ident, fs.key);
             fs._body = new CompoundStatement(loc, new ExpStatement(loc, v), fs._body);
         }
         else
         {
             ie = new ExpInitializer(loc, new CastExp(loc, new VarExp(loc, fs.key), fs.param.type));
-            auto v = new VarDeclaration(loc, fs.param.type, fs.param.ident, ie);
+            auto v = new VarDeclaration(paramLoc, fs.param.type, fs.param.ident, ie);
             v.storage_class |= STC.temp | STC.foreach_ | (fs.param.storageClass & STC.ref_);
             fs._body = new CompoundStatement(loc, new ExpStatement(loc, v), fs._body);
             if (fs.key.range && !fs.param.type.isMutable())
