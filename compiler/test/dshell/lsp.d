@@ -599,6 +599,13 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(8, 16); },
         expected: [`"line":2`, `"character":4`],
     },
+    // A body skipped by semantic still holds the parser's attributed declarations
+    {
+        name: "semantic-tokens-unanalyzed-body",
+        source: "module sem_unan;\nvoid f(Undef u)\n{\n    @(1) int a, b;\n}\n",
+        script: (ref c) { c.semanticTokens(); },
+        expected: [`"data":[`],
+    },
     // References on a struct include type names written in declarations
     {
         name: "references-type-use",

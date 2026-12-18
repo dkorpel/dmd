@@ -85,22 +85,8 @@ package(dmd.visitor) mixin template ParseVisitMethods(AST)
     {
         //printf("Visiting CompoundDeclarationStatement\n");
         foreach (sx; s.statements)
-        {
-            if (!sx)
-                continue;
-            if (auto ds = sx.isExpStatement())
-            {
-                if (auto de = ds.exp.isDeclarationExp())
-                {
-                    auto d = de.declaration;
-                    assert(d.isDeclaration());
-                    if (auto v = d.isVarDeclaration())
-                        visitVarDecl(v);
-                    else
-                        d.accept(this);
-                }
-            }
-        }
+            if (sx)
+                sx.accept(this);
     }
 
     override void visit(AST.ScopeStatement s)
