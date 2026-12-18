@@ -1519,6 +1519,24 @@ private int symbolTokenModifiers(Dsymbol s)
     return mods;
 }
 
+/// Stable merge sort of `a` by position, using `tmp` (same length) as scratch
+private void sortByPosition(Occurrence[] a, Occurrence[] tmp)
+{
+    if (a.length < 2)
+        return;
+    const mid = a.length / 2;
+    sortByPosition(a[0 .. mid], tmp[0 .. mid]);
+    sortByPosition(a[mid .. $], tmp[mid .. $]);
+    tmp[] = a[];
+    size_t i = 0, j = mid;
+    foreach (ref o; a)
+    {
+        const takeRight = i == mid || (j < a.length && (tmp[j].loc.line < tmp[i].loc.line
+            || (tmp[j].loc.line == tmp[i].loc.line && tmp[j].loc.column < tmp[i].loc.column)));
+        o = takeRight ? tmp[j++] : tmp[i++];
+    }
+}
+
 /// Handle textDocument/semanticTokens/full: one token per occurrence, sorted,
 /// overlaps dropped, delta-encoded, columns in the client's encoding
 void semanticTokens(ref Lsp lsp, Params params, ref OutBuffer buf)
@@ -1527,18 +1545,7 @@ void semanticTokens(ref Lsp lsp, Params params, ref OutBuffer buf)
     if (!m)
         return;
     auto tokens = collectOccurrences(lsp, m).occurrences.dup;
-    foreach (i; 1 .. tokens.length)
-    {
-        auto t = tokens[i];
-        size_t j = i;
-        while (j > 0 && (t.loc.line < tokens[j - 1].loc.line
-            || (t.loc.line == tokens[j - 1].loc.line && t.loc.column < tokens[j - 1].loc.column)))
-        {
-            tokens[j] = tokens[j - 1];
-            j--;
-        }
-        tokens[j] = t;
-    }
+    sortByPosition(tokens, new Occurrence[tokens.length]);
 
     int prevLine = 1;
     int prevColumn = 0;
