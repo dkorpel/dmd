@@ -101,6 +101,15 @@ public Statement inlineAsmSemantic(InlineAsmStatement s, Scope* sc)
     asmstate.lbracketNestCount = 0;
     asmstate.startErrors = global.errors;
 
+    // Restore on exit: keeps the state of an enclosing call, and stops the
+    // global from keeping the AST alive afterwards
+    auto outer = asmstate;
+    scope (exit)
+    {
+        asmstate.statement = outer.statement;
+        asmstate.sc = outer.sc;
+        asmstate.tok = outer.tok;
+    }
     asmstate.statement = s;
     asmstate.sc = sc;
 

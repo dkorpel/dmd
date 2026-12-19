@@ -224,6 +224,12 @@ extern (C++) class ClassDeclaration : AggregateDeclaration
         baseok = Baseok.none;
     }
 
+    /// Forget the classes found in the last object.d
+    static void deinitialize()
+    {
+        object = throwable = exception = errorException = cpp_type_info_ptr = null;
+    }
+
     extern (D) final void classError(const(char)* fmt, const(char)* arg)
     {
         import dmd.globals : global;

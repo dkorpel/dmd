@@ -159,6 +159,27 @@ unittest
     assert(objc is null);
 }
 
+@("deinitializeDMD releases the AST")
+unittest
+{
+    import dmd.dclass : ClassDeclaration;
+    import dmd.dmodule : Module;
+    import dmd.frontend : deinitializeDMD, initDMD;
+    import dmd.mtype : Type;
+    import support : compiles;
+
+    initDMD();
+    assert(compiles(q{ class C {} }));
+    assert(ClassDeclaration.object && Type.dtypeinfo && Type.rtinfo && Module.moduleinfo);
+
+    deinitializeDMD();
+
+    assert(ClassDeclaration.object is null);
+    assert(Type.dtypeinfo is null);
+    assert(Type.rtinfo is null);
+    assert(Module.moduleinfo is null);
+}
+
 private inout(char)[] fromStringz(inout(char)* cString) @nogc @system pure nothrow
 {
     import core.stdc.string : strlen;

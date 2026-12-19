@@ -815,13 +815,9 @@ FuncDeclaration buildXtoHash(StructDeclaration sd, Scope* sc)
 {
     if (Dsymbol s = search_function(sd, Id.tohash))
     {
-        __gshared TypeFunction tftohash;
-        if (!tftohash || tftohash.next != Type.thash_t)
-        {
-            tftohash = new TypeFunction(ParameterList(), Type.thash_t, LINK.d);
-            tftohash.mod = MODFlags.const_;
-            tftohash = tftohash.merge().isTypeFunction();
-        }
+        auto tftohash = new TypeFunction(ParameterList(), Type.thash_t, LINK.d);
+        tftohash.mod = MODFlags.const_;
+        tftohash = tftohash.merge().isTypeFunction();
         if (FuncDeclaration fd = s.isFuncDeclaration())
         {
             if (auto fdo = fd.overloadExactMatch(tftohash))

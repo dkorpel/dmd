@@ -167,6 +167,7 @@ application.
 */
 void deinitializeDMD()
 {
+    import dmd.dclass : ClassDeclaration;
     import dmd.dinterpret : ctfeDeinitialize;
     import dmd.dmodule : Module;
     import dmd.dsymbol : Dsymbol;
@@ -189,6 +190,7 @@ void deinitializeDMD()
     Type.deinitialize();
     Id.deinitialize();
     Module.deinitialize();
+    ClassDeclaration.deinitialize();
     target.deinitialize();
     Expression.deinitialize();
     Objc.deinitialize();

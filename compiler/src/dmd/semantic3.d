@@ -1800,13 +1800,8 @@ FuncDeclaration search_toString(StructDeclaration sd)
     if (!fd)
         return null;
 
-    __gshared TypeFunction tftostring;
-    if (!tftostring)
-    {
-        tftostring = new TypeFunction(ParameterList(), Type.tstring, LINK.d);
-        tftostring = tftostring.merge().toTypeFunction();
-    }
-    return fd.overloadExactMatch(tftostring);
+    auto tftostring = new TypeFunction(ParameterList(), Type.tstring, LINK.d);
+    return fd.overloadExactMatch(tftostring.merge().toTypeFunction());
 }
 
 /**

@@ -669,8 +669,12 @@ void deinitializeModule(ref Workspace ws)
     failedCalls = null;
     memberAccesses = null;
     scopeRecords = null;
+    Type.deinitialize();
     Type_init();
+    Expression._init(); // its singletons have types from the previous Type_init
+    Loc._init();
     Module.deinitialize();
+    ClassDeclaration.deinitialize();
     FuncDeclaration.lastMain = null;
     global.fileManager = new FileManager();
     Dsymbol.deinitialize();

@@ -597,39 +597,29 @@ extern (C++) final class IntegerExp : Expression
     }
 
     /**
-     * Use this instead of creating new instances for commonly used literals
-     * such as 0 or 1.
+     * Create an `int` literal such as 0 or 1.
      *
      * Parameters:
      *      v = The value of the expression
      * Returns:
-     *      A static instance of the expression, typed as `Tint32`.
+     *      The expression, typed as `Tint32`.
      */
     static IntegerExp literal(int v)()
     {
-        __gshared IntegerExp theConstant;
-        if (!theConstant || theConstant.type != Type.tint32)
-            theConstant = new IntegerExp(v);
-        return theConstant;
+        return new IntegerExp(v);
     }
 
     /**
-     * Use this instead of creating new instances for commonly used bools.
+     * Create a `bool` literal.
      *
      * Parameters:
      *      b = The value of the expression
      * Returns:
-     *      A static instance of the expression, typed as `Type.tbool`.
+     *      The expression, typed as `Type.tbool`.
      */
     static IntegerExp createBool(bool b)
     {
-        __gshared IntegerExp trueExp, falseExp;
-        if (!trueExp || trueExp.type != Type.tbool)
-        {
-            trueExp = new IntegerExp(Loc.initial, 1, Type.tbool);
-            falseExp = new IntegerExp(Loc.initial, 0, Type.tbool);
-        }
-        return b ? trueExp : falseExp;
+        return new IntegerExp(Loc.initial, b, Type.tbool);
     }
 }
 

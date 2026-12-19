@@ -307,6 +307,8 @@ extern (C++) final class Module : Package
         deferred = deferred.init;
         deferred2 = deferred2.init;
         deferred3 = deferred3.init;
+        rootModule = null;
+        moduleinfo = null;
     }
 
     extern (C++) __gshared AggregateDeclaration moduleinfo;

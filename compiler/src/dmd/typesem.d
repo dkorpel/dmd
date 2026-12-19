@@ -3643,15 +3643,9 @@ Type typeSemantic(Type type, Loc loc, Scope* sc)
                 return error();
             }
 
-            __gshared FuncDeclaration feq = null;
-            __gshared FuncDeclaration fcmp = null;
-            __gshared FuncDeclaration fhash = null;
-            if (!feq)
-                feq = search_function(ClassDeclaration.object, Id.opEquals).isFuncDeclaration();
-            if (!fcmp)
-                fcmp = search_function(ClassDeclaration.object, Id.opCmp).isFuncDeclaration();
-            if (!fhash)
-                fhash = search_function(ClassDeclaration.object, Id.tohash).isFuncDeclaration();
+            auto feq = search_function(ClassDeclaration.object, Id.opEquals).isFuncDeclaration();
+            auto fcmp = search_function(ClassDeclaration.object, Id.opCmp).isFuncDeclaration();
+            auto fhash = search_function(ClassDeclaration.object, Id.tohash).isFuncDeclaration();
             assert(fcmp && feq && fhash);
 
             if (feq.vtblIndex < cd.vtbl.length && cd.vtbl[feq.vtblIndex] == feq)

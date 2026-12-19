@@ -657,6 +657,11 @@ extern (C++) abstract class Type : ASTNode
     static void deinitialize() nothrow
     {
         stringtable = stringtable.init;
+        dtypeinfo = typeinfoclass = typeinfointerface = typeinfostruct = null;
+        typeinfopointer = typeinfoarray = typeinfostaticarray = typeinfoassociativearray = null;
+        typeinfovector = typeinfoenum = typeinfofunction = typeinfodelegate = typeinfotypelist = null;
+        typeinfoconst = typeinfoinvariant = typeinfoshared = typeinfowild = null;
+        rtinfo = null;
     }
 
     /*********************************

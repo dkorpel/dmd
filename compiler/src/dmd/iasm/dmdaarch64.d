@@ -3769,6 +3769,14 @@ private InstrHandlerFunc lookupInstruction(const(char)[] mnemonic)
  */
 public Statement inlineAsmAArch64Semantic(InlineAsmStatement s, Scope* sc)
 {
+    // Restore on exit: keeps the state of an enclosing call, and stops the
+    // global from keeping the AST alive afterwards
+    auto outer = asmstate;
+    scope (exit)
+    {
+        asmstate.sc = outer.sc;
+        asmstate.tok = outer.tok;
+    }
     // Initialize state
     asmstate.tok = s.tokens;
     asmstate.sc = sc;
