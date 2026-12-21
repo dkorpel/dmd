@@ -342,6 +342,7 @@ private extern(C++) final class Semantic3Visitor : Visitor
         }
 
         const oldErrors = global.errors;
+        bool bodyErrors = false;
         auto fds = FuncDeclSem3(funcdecl,sc);
 
         fds.checkInContractOverrides();
@@ -646,6 +647,7 @@ private extern(C++) final class Semantic3Visitor : Visitor
                 funcdecl.fbody = funcdecl.fbody.statementSemantic(sc2);
                 if (!funcdecl.fbody)
                     funcdecl.fbody = new CompoundStatement(Loc.initial);
+                bodyErrors = hasErrorStatement(funcdecl.fbody);
 
                 if (funcdecl.isNaked)
                 {
@@ -662,7 +664,10 @@ private extern(C++) final class Semantic3Visitor : Visitor
                     if (!f.next)
                         f.next = Type.tvoid;
                     if (f.checkRetType(funcdecl.loc))
+                    {
                         funcdecl.fbody = ErrorStatement.get();
+                        bodyErrors = true;
+                    }
                     else
                         funcdecl.checkMain(); // Check main() parameters and return type
                 }
@@ -670,7 +675,7 @@ private extern(C++) final class Semantic3Visitor : Visitor
                 if (f.next !is null)
                     f.next.checkComplexTransition(funcdecl.loc, sc);
 
-                if (funcdecl.returns && !hasErrorStatement(funcdecl.fbody))
+                if (funcdecl.returns && !bodyErrors)
                 {
                     for (size_t i = 0; i < funcdecl.returns.length;)
                     {
@@ -700,7 +705,7 @@ private extern(C++) final class Semantic3Visitor : Visitor
                 if (!target.isReturnOnStack(f, funcdecl.needThis()) || !funcdecl.checkNRVO())
                     funcdecl.isNRVO = false;
 
-                if (hasErrorStatement(funcdecl.fbody))
+                if (bodyErrors)
                 {
                 }
                 else if (funcdecl.isStaticCtorDeclaration())
@@ -820,7 +825,7 @@ private extern(C++) final class Semantic3Visitor : Visitor
                     f.isNothrow = !(blockexit & BE.throw_);
                 }
 
-                if (hasErrorStatement(funcdecl.fbody))
+                if (bodyErrors)
                 {
                 }
                 else if (ad2 && funcdecl.isCtorDeclaration())
@@ -1152,7 +1157,7 @@ private extern(C++) final class Semantic3Visitor : Visitor
                 if (global.params.useOut == CHECKENABLE.off)
                     fens = null;
             }
-            if (funcdecl.fbody && hasErrorStatement(funcdecl.fbody))
+            if (bodyErrors)
             {
             }
             else
@@ -1481,7 +1486,7 @@ private extern(C++) final class Semantic3Visitor : Visitor
 
         // Do live analysis
         if (sc.previews.dip1021 && funcdecl.fbody && funcdecl.type.ty != Terror &&
-            !hasErrorStatement(funcdecl.fbody) &&
+            !bodyErrors &&
             funcdecl.type.isTypeFunction().isLive)
         {
             oblive(funcdecl);
@@ -1502,7 +1507,7 @@ private extern(C++) final class Semantic3Visitor : Visitor
          * Otherwise, error gagging should be temporarily ungagged by functionSemantic3.
          */
         funcdecl.semanticRun = PASS.semantic3done;
-        if ((global.errors != oldErrors) || (funcdecl.fbody && hasErrorStatement(funcdecl.fbody)))
+        if (global.errors != oldErrors || bodyErrors)
             funcdecl.hasSemantic3Errors = true;
         else
             funcdecl.hasSemantic3Errors = false;

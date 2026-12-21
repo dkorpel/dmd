@@ -117,11 +117,8 @@ private struct CandidateSet
 
     void add(Dsymbol s, int depth)
     {
-        if (!s || !s.ident || s.ident == Id.This || s.ident.toString().startsWith("__"))
+        if (!s || !isUserNamed(s) || s.isCtorDeclaration() || s.ident == Id.This)
             return;
-        if (auto fd = s.isFuncDeclaration())
-            if (fd.isGenerated)
-                return;
         if (auto vd = s.isVarDeclaration())
         {
             if (vd.parent && vd.parent.isFuncDeclaration() && cursor.line)
@@ -498,11 +495,8 @@ private void addDocumentSymbols(ref Dsymbols members, ref DocumentSymbol[] resul
         if (!s.isFuncDeclaration() && !s.isAggregateDeclaration()
             && !s.isEnumDeclaration() && !s.isVarDeclaration())
             continue;
-        if (!s.ident || (!s.isCtorDeclaration() && s.ident.toString().startsWith("__")))
+        if (!isUserNamed(s))
             continue;
-        if (auto fd = s.isFuncDeclaration())
-            if (fd.isGenerated)
-                continue;
         SourceLoc sl = SourceLoc(s.loc);
         if (sl.filename.length == 0 || sl.line == 0)
             continue;
@@ -565,7 +559,7 @@ Occurrence[] findReferences(ref Workspace ws, SourceLoc cursor, out Dsymbol targ
             continue;
         bool seen = false;
         foreach (r; refs)
-            if (r.loc.line == o.loc.line && r.loc.column == o.loc.column && r.loc.filename == o.loc.filename)
+            if (r.loc == o.loc)
                 seen = true;
         if (!seen)
             refs ~= o;

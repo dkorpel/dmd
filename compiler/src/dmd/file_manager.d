@@ -12,7 +12,7 @@ module dmd.file_manager;
 
 import core.stdc.stdio;
 import dmd.common.outbuffer;
-import dmd.root.stringtable : StringTable, StringValue;
+import dmd.root.stringtable : StringTable;
 import dmd.root.file : File;
 import dmd.root.rmem : mem;
 import dmd.root.filename : FileName, isDirSeparator;
@@ -330,10 +330,5 @@ nothrow:
     {
         auto val = files.insert(filename.toString, buffer);
         return val == null ? null : val.value;
-    }
-
-    int opApply(scope int delegate(const(char)[] name, const(ubyte)[] contents) nothrow dg) nothrow
-    {
-        return files.opApply((const(StringValue!(const(ubyte)[]))* sv) => dg(sv.toString(), sv.value));
     }
 }

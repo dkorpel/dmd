@@ -2184,9 +2184,7 @@ extern (C++) final class DotIdExp : UnaExp
 
     extern (D) this(Loc loc, Expression e, Identifier ident) @safe
     {
-        super(loc, EXP.dotIdentifier, e);
-        this.ident = ident;
-        this.identLoc = loc;
+        this(loc, e, ident, loc);
     }
 
     extern (D) this(Loc loc, Expression e, Identifier ident, Loc identLoc) @safe
@@ -2236,13 +2234,18 @@ extern (C++) final class DotVarExp : UnaExp
 
     extern (D) this(Loc loc, Expression e, Declaration var, bool hasOverloads = true) @safe
     {
+        this(loc, e, var, loc, hasOverloads);
+    }
+
+    extern (D) this(Loc loc, Expression e, Declaration var, Loc identLoc, bool hasOverloads = true) @safe
+    {
         if (var.isVarDeclaration())
             hasOverloads = false;
 
         super(loc, EXP.dotVariable, e);
         //printf("DotVarExp()\n");
         this.var = var;
-        this.identLoc = loc;
+        this.identLoc = identLoc;
         this.hasOverloads = hasOverloads;
     }
 

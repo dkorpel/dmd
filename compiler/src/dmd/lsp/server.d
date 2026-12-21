@@ -18,6 +18,7 @@ import dmd.errorsink;
 import dmd.func;
 import dmd.globals;
 import dmd.hdrgen : parameterToChars;
+import dmd.json : writeEscapeJSONString;
 import dmd.location;
 import dmd.lsp.analysis;
 import dmd.lsp.features;
@@ -102,9 +103,9 @@ private void writeCompletionItems(ref OutBuffer buf, Candidate[] items)
         if (i)
             buf.writestring(",");
         buf.writestring(`{"label":"`);
-        buf.writeJsonString(s.ident.toString());
+        buf.writeEscapeJSONString(s.ident.toString());
         buf.printf(`","kind":%d,"sortText":"%02d`, completionKind(s), c.depth < 99 ? c.depth : 99);
-        buf.writeJsonString(s.ident.toString());
+        buf.writeEscapeJSONString(s.ident.toString());
         buf.writestring(`"`);
         const(char)* detail;
         if (auto td = s.isTemplateDeclaration())
@@ -116,7 +117,7 @@ private void writeCompletionItems(ref OutBuffer buf, Candidate[] items)
         if (detail)
         {
             buf.writestring(`,"detail":"`);
-            buf.writeJsonString(detail.toDString());
+            buf.writeEscapeJSONString(detail.toDString());
             buf.writestring(`"`);
         }
         if (s.isDeprecated())
@@ -124,7 +125,7 @@ private void writeCompletionItems(ref OutBuffer buf, Candidate[] items)
         if (s.comment)
         {
             buf.writestring(`,"documentation":{"kind":"markdown","value":"`);
-            buf.writeJsonString(s.comment.toDString());
+            buf.writeEscapeJSONString(s.comment.toDString());
             buf.writestring(`"}`);
         }
         buf.writestring(`}`);
@@ -152,14 +153,14 @@ private void writeSignature(ref OutBuffer buf, const(char)[] name, TypeFunction 
         label.writestring(l);
     }
     label.writestring(")");
-    buf.writeJsonString(label.extractSlice);
+    buf.writeEscapeJSONString(label.extractSlice);
     buf.writestring(`","parameters":[`);
     foreach (i, l; labels)
     {
         if (i)
             buf.writestring(",");
         buf.writestring(`{"label":"`);
-        buf.writeJsonString(l);
+        buf.writeEscapeJSONString(l);
         buf.writestring(`"}`);
     }
     buf.writestring(`]}`);
@@ -333,7 +334,7 @@ private void writeDocumentSymbols(ref OutBuffer buf, ref Lsp lsp, DocumentSymbol
         SourceLoc sl = SourceLoc(s.loc);
         const len = declarationLength(s);
         buf.writestring(`{"name":"`);
-        buf.writeJsonString(s.isCtorDeclaration() ? "this" : s.ident.toString());
+        buf.writeEscapeJSONString(writtenName(s));
         buf.printf(`","kind":%d,`, documentSymbolKind(s));
         if (s.isDeprecated())
             buf.writestring(`"tags":[1],`);
@@ -388,7 +389,7 @@ private void writeDiagnostic(ref OutBuffer buf, ref Lsp lsp, ref Diagnostic d)
     else
         buf.writestring(`{"start":{"line":0,"character":0},"end":{"line":0,"character":1}}`);
     buf.printf(`,"severity":%d,"message":"`, d.severity);
-    buf.writeJsonString(d.message);
+    buf.writeEscapeJSONString(d.message);
     buf.writestring(`"`);
     if (d.deprecation)
         buf.writestring(`,"tags":[2]`);
@@ -404,7 +405,7 @@ private void writeDiagnostic(ref OutBuffer buf, ref Lsp lsp, ref Diagnostic d)
             buf.writestring(`","range":`);
             writeRange(buf, lsp.utf16, r.loc, 1);
             buf.writestring(`},"message":"`);
-            buf.writeJsonString(r.message);
+            buf.writeEscapeJSONString(r.message);
             buf.writestring(`"}`);
         }
         buf.writestring(`]`);
@@ -416,7 +417,7 @@ private void sendDiagnostics(ref Lsp lsp, string uri, Diagnostic[] diagnostics, 
 {
     OutBuffer buf;
     buf.writestring(`{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"`);
-    buf.writeJsonString(uri);
+    buf.writeEscapeJSONString(uri);
     buf.writestring(`","diagnostics":[`);
     bool first = true;
     foreach (ref d; diagnostics)
@@ -509,7 +510,6 @@ int lspMain()
 
     while (!feof(stdin))
     {
-        buffer[] = '\0';
         int contentLength = 0;
         while (fgets(buffer.ptr, cast(int) buffer.length, stdin))
         {
@@ -599,7 +599,6 @@ private bool handleNotification(ref Lsp lsp, ref JsonRpc msg)
         return true;
     case "textDocument/didOpen":
         lsp.ws.documents[filename] = params.textDocument.text;
-        deinitializeModule(lsp.ws);
         publishDiagnostics(lsp, params.textDocument.uri);
         return true;
     case "textDocument/didChange":
@@ -607,7 +606,6 @@ private bool handleNotification(ref Lsp lsp, ref JsonRpc msg)
         if (auto p = filename in lsp.ws.documents)
             content = *p;
         lsp.ws.documents[filename] = applyContentChanges(lsp.utf16, content, params.contentChanges);
-        deinitializeModule(lsp.ws);
         publishDiagnostics(lsp, params.textDocument.uri);
         return true;
     case "textDocument/didClose":
@@ -680,7 +678,7 @@ void lspRespond(ref Lsp lsp, JsonRpc msg)
             break;
         }
         buf.writestring(`{"contents":{"kind":"markdown","value":"`);
-        buf.writeJsonString(hoverText(target));
+        buf.writeEscapeJSONString(hoverText(target));
         buf.writestring(`"}}`);
         break;
     case "textDocument/completion":
@@ -741,7 +739,7 @@ void lspRespond(ref Lsp lsp, JsonRpc msg)
         if (error.length)
             break;
         buf.writestring(`{"changes":{"`);
-        buf.writeJsonString(uri);
+        buf.writeEscapeJSONString(uri);
         buf.writestring(`":[`);
         foreach (i, r; refs)
         {
@@ -750,7 +748,7 @@ void lspRespond(ref Lsp lsp, JsonRpc msg)
             buf.writestring(`{"range":`);
             writeRange(buf, lsp.utf16, r.loc, r.len);
             buf.writestring(`,"newText":"`);
-            buf.writeJsonString(params.newName);
+            buf.writeEscapeJSONString(params.newName);
             buf.writestring(`"}`);
         }
         buf.writestring(`]}}`);
@@ -766,7 +764,7 @@ void lspRespond(ref Lsp lsp, JsonRpc msg)
     if (error.length)
     {
         response.printf(`{"jsonrpc":"2.0","id":%d,"error":{"code":%d,"message":"`, msg.id, errorCode);
-        response.writeJsonString(error);
+        response.writeEscapeJSONString(error);
         response.writestring(`"}}`);
     }
     else

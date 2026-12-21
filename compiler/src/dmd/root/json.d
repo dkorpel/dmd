@@ -1,5 +1,5 @@
 /**
-JSON parsing and escaping
+JSON parsing
 
 Parses JSON text into the matching fields of a D struct, using the D lexer for tokenizing.
 
@@ -9,31 +9,8 @@ module dmd.root.json;
 
 import dmd.common.outbuffer;
 
-/// Write `str` to `buf` as the contents of a JSON string, escaping characters that need it.
-void writeJsonString(ref OutBuffer buf, const(char)[] str)
-{
-    foreach (c; str)
-    {
-        switch (c)
-        {
-            case '"':  buf.writestring(`\"`); break;
-            case '\\': buf.writestring(`\\`); break;
-            case '\b': buf.writestring(`\b`); break;
-            case '\f': buf.writestring(`\f`); break;
-            case '\n': buf.writestring(`\n`); break;
-            case '\r': buf.writestring(`\r`); break;
-            case '\t': buf.writestring(`\t`); break;
-            default:
-                if (cast(ubyte) c < 0x20)
-                    buf.printf(`\u%04x`, cast(uint) cast(ubyte) c);
-                else
-                    buf.writeByte(cast(ubyte) c);
-                break;
-        }
-    }
-}
-
-private int hexValue(char c) pure nothrow @nogc @safe
+/// The value of hexadecimal digit `c`, or -1 if it is not one
+int hexValue(char c) pure nothrow @nogc @safe
 {
     if (c >= '0' && c <= '9')
         return c - '0';

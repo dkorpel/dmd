@@ -8,6 +8,7 @@ module dmd.lsp.protocol;
 import dmd.common.outbuffer;
 import dmd.location;
 import dmd.root.filename;
+import dmd.root.json : hexValue;
 import dmd.root.string;
 
 // struct and field names match JsonRPC / LSP protocol
@@ -22,7 +23,6 @@ struct Params
 {
     Uri textDocument;
     Position position;
-    string rootPath; // main folder that is open in editor
     ContentChange[] contentChanges; // textDocument/didChange
     Capabilities capabilities; // initialize
     string newName; // textDocument/rename
@@ -72,17 +72,6 @@ SourceLoc toSourceLoc(string uri, Position position)
     return result;
 }
 
-private int hexDigit(char c)
-{
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    if (c >= 'a' && c <= 'f')
-        return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F')
-        return c - 'A' + 10;
-    return -1;
-}
-
 /// The file system path of a `file://` URI, with percent-escapes decoded.
 /// Returns: null for other URI schemes.
 string uriFilename(string uri)
@@ -94,9 +83,9 @@ string uriFilename(string uri)
     result.reserve(path.length);
     for (size_t i = 0; i < path.length; i++)
     {
-        if (path[i] == '%' && i + 2 < path.length && hexDigit(path[i + 1]) >= 0 && hexDigit(path[i + 2]) >= 0)
+        if (path[i] == '%' && i + 2 < path.length && hexValue(path[i + 1]) >= 0 && hexValue(path[i + 2]) >= 0)
         {
-            result ~= cast(char)(hexDigit(path[i + 1]) * 16 + hexDigit(path[i + 2]));
+            result ~= cast(char)(hexValue(path[i + 1]) * 16 + hexValue(path[i + 2]));
             i += 2;
         }
         else

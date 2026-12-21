@@ -989,6 +989,7 @@ bool parseCommandLine(const ref Strings arguments, const size_t argc, out Param 
         {
             params.lsp = true;
             params.useUnitTests = true;
+            params.useUnitTestsRootOnly = true;
         }
         else if (arg.length > 6 && arg[0..6] == "--DRT-")
         {

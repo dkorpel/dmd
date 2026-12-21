@@ -6,9 +6,9 @@ of every resolved symbol in it, until a document or a dependency changes.
 */
 module dmd.lsp.analysis;
 
-import core.stdc.ctype : isalnum;
 import core.stdc.stdio;
 import core.vararg;
+import dmd.common.charactertables : isidchar;
 import dmd.common.outbuffer;
 import dmd.dclass;
 import dmd.declaration;
@@ -22,6 +22,7 @@ import dmd.dsymbol;
 import dmd.dsymbolsem;
 import dmd.dtemplate;
 import dmd.errors : ErrorSinkCompiler, fatalErrorHandler;
+import dmd.errorsink : ErrorKind;
 import dmd.escape : EscapeState;
 import dmd.expression;
 import dmd.file_manager;
@@ -30,8 +31,7 @@ import dmd.globals;
 import dmd.identifier;
 import dmd.location;
 import dmd.mtype;
-import dmd.typesem : Type_init, toBasetype;
-import dmd.root.file;
+import dmd.typesem : Type_init, isAggregate, toBasetype;
 import dmd.root.filename;
 import dmd.root.string;
 import dmd.semantic2;
@@ -104,7 +104,13 @@ class ErrorSinkLsp : ErrorSinkCompiler
         return text[0 .. utf8Trim(text, maxMessageLength)].idup;
     }
 
-    private void add(Loc loc, int severity, bool deprecation, const(char)* format, va_list ap) nothrow
+    this()
+    {
+        errorLimit = 0;
+        useWarnings = DiagnosticReporting.inform;
+    }
+
+    private void add(SourceLoc sl, int severity, bool deprecation, const(char)* format, va_list ap) nothrow
     {
         if (diagnostics.length >= maxDiagnostics)
         {
@@ -116,7 +122,6 @@ class ErrorSinkLsp : ErrorSinkCompiler
             lastDuplicate = true;
             return;
         }
-        auto sl = SourceLoc(loc);
         auto message = formatMessage(format, ap);
         foreach (ref d; diagnostics)
         {
@@ -130,13 +135,12 @@ class ErrorSinkLsp : ErrorSinkCompiler
         diagnostics ~= Diagnostic(sl, severity, deprecation, message);
     }
 
-    private void appendToLast(Loc loc, const(char)* format, va_list ap) nothrow
+    private void appendToLast(SourceLoc sl, const(char)* format, va_list ap) nothrow
     {
         if (diagnostics.length == 0 || lastDuplicate)
             return;
         auto d = &diagnostics[$ - 1];
         auto text = formatMessage(format, ap);
-        auto sl = SourceLoc(loc);
         if (sl.line > 0 && sl.filename.length)
         {
             d.related ~= RelatedInfo(sl, text);
@@ -154,61 +158,24 @@ class ErrorSinkLsp : ErrorSinkCompiler
         truncated = false;
     }
 
-    extern(C++) override:
-
-    // Increment global.errors/gaggedErrors like ErrorSinkCompiler does:
-    // semantic passes rely on the former to know an error was already reported
-    // (e.g. ErrorStatement asserts it), and speculative compilation
-    // (trySemantic) relies on the latter to detect that its gagged attempt
-    // failed. Gagged diagnostics must not reach the client: they come from
+    // Gagged diagnostics must not reach the client: they come from
     // rewrite attempts (e.g. `aggr` -> `aggr[]`) that the compiler discards.
-    void verror(Loc loc, const(char)* format, va_list ap)
+    extern(C++) override void emit(const SourceLoc loc, const(char)* format, va_list ap,
+        ErrorKind kind, bool supplemental, bool gagged) nothrow
     {
-        global.errors++;
-        if (global.gag)
-            global.gaggedErrors++;
-        else
-            add(loc, 1, false, format, ap);
-    }
-    void vwarning(Loc loc, const(char)* format, va_list ap)
-    {
-        if (!global.gag)
-            add(loc, 2, false, format, ap);
-    }
-    void vdeprecation(Loc loc, const(char)* format, va_list ap)
-    {
-        if (useDeprecated == DiagnosticReporting.off)
+        if (gagged)
             return;
-        if (useDeprecated == DiagnosticReporting.error)
-            return verror(loc, format, ap);
-        if (global.gag)
+        if (kind == ErrorKind.message)
         {
-            global.gaggedDeprecations++;
+            OutBuffer msg;
+            msg.vprintf(format, ap);
+            fprintf(stderr, "%s\n", msg.peekChars());
             return;
         }
-        global.deprecations++;
-        add(loc, 2, true, format, ap);
-    }
-    void verrorSupplemental(Loc loc, const(char)* format, va_list ap)
-    {
-        if (!global.gag)
-            appendToLast(loc, format, ap);
-    }
-    void vwarningSupplemental(Loc loc, const(char)* format, va_list ap)
-    {
-        if (!global.gag)
-            appendToLast(loc, format, ap);
-    }
-    void vdeprecationSupplemental(Loc loc, const(char)* format, va_list ap)
-    {
-        if (useDeprecated != DiagnosticReporting.off && !global.gag)
-            appendToLast(loc, format, ap);
-    }
-    void vmessage(Loc loc, const(char)* format, va_list ap)
-    {
-        OutBuffer msg;
-        msg.vprintf(format, ap);
-        fprintf(stderr, "%s\n", msg.peekChars());
+        if (supplemental)
+            return appendToLast(loc, format, ap);
+        const asError = kind == ErrorKind.error || kind == ErrorKind.deprecation && useDeprecated == DiagnosticReporting.error;
+        add(loc, asError ? 1 : 2, kind == ErrorKind.deprecation && !asError, format, ap);
     }
 }
 
@@ -260,7 +227,7 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
         if (sl.line == 0 || sl.filename != rootFilename)
             return;
         if (name is null)
-            name = s.isCtorDeclaration() ? "this" : s.ident.toString();
+            name = writtenName(s);
         if (!isNameAt(sl, name))
             return;
         occurrences ~= Occurrence(sl, cast(int) name.length, s, declaration);
@@ -268,14 +235,13 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
 
     extern (D) void addDeclaration(Dsymbol s)
     {
-        if (s.ident && (s.isCtorDeclaration() || !s.ident.toString().startsWith("__")))
+        if (isUserNamed(s))
             add(s.loc, s, true);
     }
 
     extern (D) void addFunction(FuncDeclaration d)
     {
-        if (!d.isGenerated)
-            addDeclaration(d);
+        addDeclaration(d);
         if (d.parameters)
             foreach (p; *d.parameters)
                 addDeclaration(p);
@@ -415,7 +381,7 @@ struct NameScanner
     SourceLoc next()
     {
         SourceLoc start = at;
-        while (peek == '_' || isalnum(peek) || peek >= 0x80)
+        while (isidchar(peek) || peek >= 0x80)
             advance();
         if (at.fileOffset == start.fileOffset && peek)
             advance();
@@ -460,7 +426,7 @@ bool isNameAt(SourceLoc sl, const(char)[] name)
     if (rest.length == name.length)
         return true;
     const c = rest[name.length];
-    return !(c == '_' || c >= '0' && c <= '9' || (c | 0x20) >= 'a' && (c | 0x20) <= 'z' || c >= 0x80);
+    return !(isidchar(c) || c >= 0x80);
 }
 
 /// The declaration of a struct, class, interface or enum type, through one level of pointer
@@ -470,12 +436,7 @@ Dsymbol typeSymbolOf(Type t)
     {
         if (auto te = t.isTypeEnum())
             return te.sym;
-        t = t.toBasetype();
-        if (auto ts = t.isTypeStruct())
-            return ts.sym;
-        if (auto tc = t.isTypeClass())
-            return tc.sym;
-        return null;
+        return t.isAggregate();
     }
     if (!t)
         return null;
@@ -500,12 +461,27 @@ Loc declarationLoc(Dsymbol s)
 /// Length of the identifier at a declaration's location
 int declarationLength(Dsymbol s)
 {
-    if (s.isCtorDeclaration())
-        return cast(int) "this".length;
     if (auto m = s.isModule())
         if (m.md)
             return cast(int) "module".length;
-    return s.ident ? cast(int) s.ident.toString().length : 1;
+    return s.ident ? cast(int) writtenName(s).length : 1;
+}
+
+/// The name `s` is written with in source: `this` for a constructor
+const(char)[] writtenName(Dsymbol s)
+{
+    return s.isCtorDeclaration() ? "this" : s.ident.toString();
+}
+
+/// Whether `s` is named in source, as opposed to a compiler-generated symbol
+bool isUserNamed(Dsymbol s)
+{
+    if (!s.ident)
+        return false;
+    if (auto fd = s.isFuncDeclaration())
+        if (fd.isGenerated)
+            return false;
+    return s.isCtorDeclaration() || !s.ident.toString().startsWith("__");
 }
 
 /// Every occurrence and call in `m`, plus the uses only known through frontend hooks
@@ -548,7 +524,6 @@ private final class AnalysisFatal : Error
 /// The last analysis, reused by requests on the same document text
 struct Analysis
 {
-    bool valid;
     const(char)[] filename;
     string text;
     Module mod;
@@ -643,44 +618,36 @@ Module analyzeModule(ref Workspace ws, const(char)[] filename)
     string text;
     if (auto p = filename in ws.documents)
         text = *p;
-    if (ws.cache.valid && ws.cache.filename == filename && ws.cache.text == text)
+    if (ws.cache.mod && ws.cache.filename == filename && ws.cache.text == text)
         return ws.cache.mod;
 
     deinitializeModule(ws);
     if (!ws.eSink)
         ws.eSink = new ErrorSinkLsp();
-    // Restored here because an Error may skip analyzeModuleImpl's scope(exit)
+    ws.eSink.clear();
     auto savedHandler = fatalErrorHandler;
     auto savedSink = global.errorSink;
     const savedErrors = global.errors;
     fatalErrorHandler = delegate bool() { throw new AnalysisFatal(); };
+    global.errorSink = ws.eSink;
+    global.errors = 0;
     Module m;
     try
         analyzeModuleImpl(ws, filename, m);
-    catch (AnalysisFatal)
-    {
-        global.errorSink = savedSink;
-        global.errors = savedErrors;
-    }
+    catch (AnalysisFatal) {}
     fatalErrorHandler = savedHandler;
+    global.errorSink = savedSink;
+    global.errors = savedErrors;
 
     if (m)
-        ws.cache = Analysis(true, filename, text, m);
+        ws.cache = Analysis(filename, text, m);
     return m;
 }
 
 /// Sets `m` as soon as it is parsed, so it survives a fatal() during semantic
 private void analyzeModuleImpl(ref Workspace ws, const(char)[] filename, out Module m)
 {
-    Type_init();
     Module._init();
-    Loc._init();
-    Expression._init();
-    hookRefs = null;
-    failedCalls = null;
-    memberAccesses = null;
-    scopeRecords = null;
-    ws.eSink.clear();
     onConstantFold = &recordConstantFold;
     onTypeResolved = &recordTypeResolved;
     onFailedCall = &recordFailedCall;
@@ -696,23 +663,9 @@ private void analyzeModuleImpl(ref Workspace ws, const(char)[] filename, out Mod
     }
 
     rootFilename = filename;
-    const(char)[] p = FileName.name(filename); // strip path
-    auto ext = FileName.ext(filename);
-    p = p[0 .. $ - ext.length - 1];
     Loc loc = Loc.singleFilename(filename.ptr);
-    auto id = Identifier.idPool(p);
+    auto id = Identifier.idPool(FileName.sansExt(FileName.name(filename)));
     Module mod = new Module(loc, filename, id, /*ddoc*/ true, false);
-
-    // Route compiler diagnostics into our collector for the duration of analysis
-    auto savedSink = global.errorSink;
-    auto savedErrors = global.errors;
-    global.errorSink = ws.eSink;
-    global.errors = 0;
-    scope(exit)
-    {
-        global.errorSink = savedSink;
-        global.errors = savedErrors;
-    }
 
     if (!mod.read(loc))
         return;

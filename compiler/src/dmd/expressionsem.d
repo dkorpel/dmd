@@ -8134,15 +8134,11 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                     Expression e = sle;
                     if (auto cf = sd.ctor.isCtorDeclaration())
                     {
-                        auto dve = new DotVarExp(exp.loc, e, cf, true);
-                        dve.identLoc = exp.e1.loc;
-                        e = dve;
+                        e = new DotVarExp(exp.loc, e, cf, exp.e1.loc, true);
                     }
                     else if (auto td = sd.ctor.isTemplateDeclaration())
                     {
-                        auto die = new DotIdExp(exp.loc, e, td.ident);
-                        die.identLoc = exp.e1.loc;
-                        e = die;
+                        e = new DotIdExp(exp.loc, e, td.ident, exp.e1.loc);
                     }
                     else if (auto os = sd.ctor.isOverloadSet())
                     {
@@ -8557,9 +8553,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                 return setError();
             if (ethis)
             {
-                auto dve = new DotVarExp(exp.loc, ethis, exp.f, false);
-                dve.identLoc = exp.e1.loc;
-                exp.e1 = dve;
+                exp.e1 = new DotVarExp(exp.loc, ethis, exp.f, exp.e1.loc, false);
             }
             else
                 exp.e1 = new VarExp(exp.e1.loc, exp.f, false);
@@ -8643,9 +8637,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                     {
                         // Supply an implicit 'this', as in
                         //    this.ident
-                        auto dve = new DotVarExp(exp.loc, (new ThisExp(exp.loc)).expressionSemantic(sc), exp.f, false);
-                        dve.identLoc = exp.e1.loc;
-                        exp.e1 = dve;
+                        exp.e1 = new DotVarExp(exp.loc, (new ThisExp(exp.loc)).expressionSemantic(sc), exp.f, exp.e1.loc, false);
                         goto Lagain;
                     }
                     else if (isNeedThisScope(sc, exp.f))
@@ -8792,9 +8784,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                 {
                     // Supply an implicit 'this', as in
                     //    this.ident
-                    auto dve = new DotVarExp(exp.loc, (new ThisExp(exp.loc)).expressionSemantic(sc), ve.var);
-                    dve.identLoc = ve.loc;
-                    exp.e1 = dve;
+                    exp.e1 = new DotVarExp(exp.loc, (new ThisExp(exp.loc)).expressionSemantic(sc), ve.var, ve.loc);
                     // Note: we cannot use f directly, because further overload resolution
                     // through the supplied 'this' may cause different result.
                     goto Lagain;
@@ -16419,9 +16409,7 @@ Expression dotIdSemanticProp(DotIdExp exp, Scope* sc, bool gag)
                 {
                     if (!eleft)
                         eleft = new ThisExp(exp.loc);
-                    auto dve = new DotVarExp(exp.loc, eleft, v);
-                    dve.identLoc = exp.identLoc;
-                    e = dve.expressionSemantic(sc);
+                    e = new DotVarExp(exp.loc, eleft, v, exp.identLoc).expressionSemantic(sc);
                 }
                 else
                 {
@@ -16446,9 +16434,7 @@ Expression dotIdSemanticProp(DotIdExp exp, Scope* sc, bool gag)
                 {
                     if (!eleft)
                         eleft = new ThisExp(exp.loc);
-                    auto dve = new DotVarExp(exp.loc, eleft, f, true);
-                    dve.identLoc = exp.identLoc;
-                    e = dve.expressionSemantic(sc);
+                    e = new DotVarExp(exp.loc, eleft, f, exp.identLoc, true).expressionSemantic(sc);
                 }
                 else
                 {
