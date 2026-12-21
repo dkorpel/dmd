@@ -139,6 +139,13 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(3, 10); },
         expected: [`{"line":3,"character":10}`],
     },
+    // A member access through a pointer
+    {
+        name: "definition-pointer-member",
+        source: "module def_ptr;\n\nstruct S { int field; }\nvoid f(S* p) { p.field = 1; auto q = &f; }\n",
+        script: (ref c) { c.definition(3, 17); },
+        expected: [`{"line":2,"character":15}`],
+    },
     // Hover on an alias of a symbol shows the qualified target
     {
         name: "hover-alias-qualified",

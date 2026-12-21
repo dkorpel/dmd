@@ -16597,7 +16597,10 @@ Expression dotIdSemanticProp(DotIdExp exp, Scope* sc, bool gag)
         Expression e = new PtrExp(exp.loc, exp.e1);
         e = e.expressionSemantic(sc);
         const newFlag = cast(DotExpFlag) (gag * DotExpFlag.gag | exp.noderef * DotExpFlag.noDeref);
-        return e.type.dotExp(sc, e, exp.ident, newFlag);
+        e = e.type.dotExp(sc, e, exp.ident, newFlag);
+        if (auto dve = e ? e.isDotVarExp() : null)
+            dve.identLoc = exp.identLoc;
+        return e;
     }
     else if (alignVar && !alignVar.alignment.isUnknown())
     {
