@@ -5259,31 +5259,31 @@ private RootObject declareParameter(TemplateDeclaration td, Scope* sc, TemplateP
     if (ta)
     {
         //printf("type %s\n", ta.toChars());
-        auto ad = new AliasDeclaration(Loc.initial, tp.ident, ta);
+        auto ad = new AliasDeclaration(tp.loc, tp.ident, ta);
         ad.storage_class |= STC.templateparameter;
         d = ad;
     }
     else if (sa)
     {
         //printf("Alias %s %s;\n", sa.ident.toChars(), tp.ident.toChars());
-        auto ad = new AliasDeclaration(Loc.initial, tp.ident, sa);
+        auto ad = new AliasDeclaration(tp.loc, tp.ident, sa);
         ad.storage_class |= STC.templateparameter;
         d = ad;
     }
     else if (ea)
     {
         // tdtypes.data[i] always matches ea here
-        Initializer _init = new ExpInitializer(td.loc, ea);
+        Initializer _init = new ExpInitializer(tp.loc, ea);
         TemplateValueParameter tvp = tp.isTemplateValueParameter();
         Type t = tvp ? tvp.valType : null;
-        v = new VarDeclaration(td.loc, t, tp.ident, _init);
+        v = new VarDeclaration(tp.loc, t, tp.ident, _init);
         v.storage_class = STC.manifest | STC.templateparameter;
         d = v;
     }
     else if (va)
     {
         //printf("\ttuple\n");
-        d = new TupleDeclaration(td.loc, tp.ident, &va.objects);
+        d = new TupleDeclaration(tp.loc, tp.ident, &va.objects);
     }
     else
     {
