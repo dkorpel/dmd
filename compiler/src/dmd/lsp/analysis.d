@@ -247,9 +247,14 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
 
     extern (D) void add(Loc loc, Dsymbol s, bool declaration, const(char)[] name = null)
     {
-        if (!loc.isValid || !s || !s.ident)
+        if (loc.isValid)
+            add(SourceLoc(loc), s, declaration, name);
+    }
+
+    extern (D) void add(SourceLoc sl, Dsymbol s, bool declaration, const(char)[] name = null)
+    {
+        if (!s || !s.ident)
             return;
-        SourceLoc sl = SourceLoc(loc);
         if (sl.line == 0 || sl.filename != rootFilename)
             return;
         if (name is null)
@@ -294,6 +299,22 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
     {
         if (!e.var.isSymbolDeclaration())
             add(e.loc, e.var, false);
+    }
+
+    // `&name` folded into one expression at the `&`
+    override void visit(SymOffExp e)
+    {
+        SourceLoc sl = SourceLoc(e.loc);
+        const text = sl.fileContent;
+        if (sl.fileOffset >= text.length || text[sl.fileOffset] != '&')
+            return;
+        do
+        {
+            sl.fileOffset++;
+            sl.column++;
+        }
+        while (sl.fileOffset < text.length && (text[sl.fileOffset] == ' ' || text[sl.fileOffset] == '\t'));
+        add(sl, e.var, false);
     }
 
     override void visit(DotVarExp e)
