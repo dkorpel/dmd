@@ -570,7 +570,12 @@ private void recordConstantFold(Dsymbol d, Loc loc)
     SourceLoc sl = SourceLoc(loc);
     if (sl.line == 0 || sl.filename != rootFilename || !d.ident || !isNameAt(sl, d.ident.toString()))
         return;
-    hookRefs ~= Occurrence(sl, cast(int) d.ident.toString().length, d, false);
+    const len = cast(int) d.ident.toString().length;
+    // A renamed selective import stands for what it imports
+    if (auto ad = d.isAliasDeclaration())
+        if (ad._import)
+            d = ad.toAlias();
+    hookRefs ~= Occurrence(sl, len, d, false);
 }
 
 private void recordTypeResolved(Type t, Dsymbol s, Identifier ident, Loc loc)

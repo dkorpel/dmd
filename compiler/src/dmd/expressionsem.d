@@ -5648,8 +5648,9 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                     onConstantFold(s, exp.loc);
                 return setError();
             }
-            // An alias to another name is resolved away
-            if (onConstantFold && s.isAliasDeclaration() && (s.toAlias() is s || s.toAlias().ident !is s.ident))
+            // Resolved away: an alias to another name, or a sequence
+            if (onConstantFold && (s.toAlias().isTupleDeclaration()
+                || s.isAliasDeclaration() && (s.toAlias() is s || s.toAlias().ident !is s.ident)))
                 onConstantFold(s, exp.loc);
 
             Expression e;

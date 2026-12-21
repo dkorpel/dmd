@@ -184,6 +184,22 @@ immutable Case[] cases = [
             `{"line":2,"character":0}`, `{"line":2,"character":8}`, `{"line":2,"character":11}`],
         absent: [`{"line":4,"character":17}`],
     },
+    // A sequence variable is expanded into generated fields
+    {
+        name: "definition-sequence",
+        source: "module def_seq;\nalias Seq(T...) = T;\nstruct C { Seq!(int, int) xs; int f() { return xs[0]; } }\n",
+        script: (ref c) { c.definition(2, 47); },
+        expected: [`{"line":2,"character":26}`],
+    },
+    // A use of a renamed selective import goes to what it imports
+    {
+        name: "definition-renamed-import",
+        source: "module def_ren;\nimport def_ren_helper : two = helperTwo;\nint u = two;\n",
+        script: (ref c) { c.definition(2, 8); },
+        expected: [`def_ren_helper.d","range":{"start":{"line":1,"character":4}`],
+        extraName: "def_ren_helper",
+        extraSource: "module def_ren_helper;\nint helperTwo;\n",
+    },
     // The module and the selected names of an import statement
     {
         name: "definition-import",
