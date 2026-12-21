@@ -9460,7 +9460,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                     if (token.value == TOK.not && peekNext() != TOK.is_ && peekNext() != TOK.in_)
                     {
                         AST.Objects* tiargs = parseTemplateArguments();
-                        e = new AST.DotTemplateInstanceExp(loc, e, id, tiargs);
+                        e = new AST.DotTemplateInstanceExp(loc, e, new AST.TemplateInstance(identLoc, id, tiargs));
                     }
                     else
                         e = new AST.DotIdExp(loc, e, id, identLoc);

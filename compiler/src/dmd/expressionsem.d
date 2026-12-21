@@ -2306,6 +2306,7 @@ private Expression searchUFCS(Scope* sc, UnaExp ue, Identifier ident)
         if (s.isAliasDeclaration())
             s.checkDeprecated(ue.loc, sc);
 
+        loc = dti.ti.loc;
         auto ti = new TemplateInstance(loc, s.ident, dti.ti.tiargs);
         if (!ti.updateTempDecl(sc, s))
             return ErrorExp.get();

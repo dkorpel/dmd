@@ -153,6 +153,13 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(3, 38); },
         expected: [`{"line":3,"character":5}`],
     },
+    // A UFCS call of a template with explicit arguments
+    {
+        name: "definition-ufcs-template",
+        source: "module def_ufcs;\n\nT twice(T)(T x) { return x; }\nint g(int i) { return i.twice!int; }\n",
+        script: (ref c) { c.definition(3, 25); },
+        expected: [`{"line":2,"character":2}`],
+    },
     // Hover on an alias of a symbol shows the qualified target
     {
         name: "hover-alias-qualified",
