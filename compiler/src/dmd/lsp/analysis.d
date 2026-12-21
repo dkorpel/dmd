@@ -296,6 +296,20 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
         super.visit(d);
     }
 
+    private bool[TemplateInstance] walkedInstances;
+
+    // Template bodies are only analyzed in their instances
+    override void visit(TemplateInstance ti)
+    {
+        super.visit(ti);
+        if (!ti.members || !ti.tempdecl || ti in walkedInstances
+            || SourceLoc(ti.tempdecl.loc).filename != rootFilename)
+            return;
+        walkedInstances[ti] = true;
+        foreach (m; *ti.members)
+            m.accept(this);
+    }
+
     override void visit(VarExp e)
     {
         if (!e.var.isSymbolDeclaration())

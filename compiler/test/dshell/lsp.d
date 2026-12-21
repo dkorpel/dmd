@@ -167,6 +167,13 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(2, 25); },
         expected: [`{"line":2,"character":25}`],
     },
+    // Names in a template's body resolve through its instances
+    {
+        name: "definition-template-body",
+        source: "module def_tbody;\n\nT twice(T)(T x) { return x; }\nint g() { return twice(1); }\n",
+        script: (ref c) { c.definition(2, 25); },
+        expected: [`{"line":2,"character":13}`],
+    },
     // Hover on an alias of a symbol shows the qualified target
     {
         name: "hover-alias-qualified",
