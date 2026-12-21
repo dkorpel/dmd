@@ -174,6 +174,16 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(2, 25); },
         expected: [`{"line":2,"character":13}`],
     },
+    // The module and the selected names of an import statement
+    {
+        name: "definition-import",
+        source: "module def_imp;\n\nimport def_imp_helper : one,\n    two = helperTwo;\n",
+        script: (ref c) { c.definition(2, 10); c.definition(2, 24); c.definition(3, 5); c.definition(3, 12); },
+        expected: [`def_imp_helper.d","range":{"start":{"line":0,"character":0}`, `{"line":1,"character":4}`,
+            `{"line":2,"character":4}`, `{"line":2,"character":4}`],
+        extraName: "def_imp_helper",
+        extraSource: "module def_imp_helper;\nint one;\nint helperTwo;\n",
+    },
     // Hover on an alias of a symbol shows the qualified target
     {
         name: "hover-alias-qualified",
@@ -289,7 +299,7 @@ immutable Case[] cases = [
         name: "semantic-tokens-identifiers",
         source: "module sem_id;\nstruct S { int f; }\nvoid main() { S s; s.f = 1; }\n",
         script: (ref c) { c.semanticTokens(); },
-        expected: [`"data":[1,7,1,5,1,0,8,1,8,1,1,5,4,10,1,0,9,1,5,0,0,2,1,7,1,0,3,1,7,0,0,2,1,8,0]`],
+        expected: [`"data":[0,7,6,1,1,1,7,1,5,1,0,8,1,8,1,1,5,4,10,1,0,9,1,5,0,0,2,1,7,1,0,3,1,7,0,0,2,1,8,0]`],
     },
     // The temporaries of a lowered `with` and `foreach` get no token on the
     // keyword; the foreach variable is declared at its name
@@ -297,7 +307,7 @@ immutable Case[] cases = [
         name: "semantic-tokens-generated",
         source: "module sem_gen;\nstruct S { int x; }\nvoid main()\n{\n    with (S()) {}\n    foreach (i; 0 .. 2) {}\n}\n",
         script: (ref c) { c.semanticTokens(); },
-        expected: [`"data":[1,7,1,5,1,0,8,1,8,1,1,5,4,10,1,2,10,1,5,0,1,13,1,7,1]`],
+        expected: [`"data":[0,7,7,1,1,1,7,1,5,1,0,8,1,8,1,1,5,4,10,1,2,10,1,5,0,1,13,1,7,1]`],
     },
     // textDocument/signatureHelp resolves the enclosing call; cursor is on
     // the second argument

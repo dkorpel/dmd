@@ -6,12 +6,14 @@ of every resolved symbol in it, until a document or a dependency changes.
 */
 module dmd.lsp.analysis;
 
+import core.stdc.ctype : isalnum;
 import core.stdc.stdio;
 import core.vararg;
 import dmd.common.outbuffer;
 import dmd.dclass;
 import dmd.declaration;
 import dmd.denum;
+import dmd.dimport;
 import dmd.dinterpret : ctfeDeinitialize;
 import dmd.dmodule;
 import dmd.dscope;
@@ -316,20 +318,48 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
             add(e.loc, e.var, false);
     }
 
+    override void visit(Module m)
+    {
+        if (m.md)
+        {
+            auto scan = NameScanner(SourceLoc(m.md.loc));
+            scan.next(); // `module`
+            add(scan.dotted(), m, true);
+        }
+        super.visit(m);
+    }
+
+    override void visit(Import imp)
+    {
+        if (!imp.mod)
+            return;
+        auto scan = NameScanner(SourceLoc(imp.loc));
+        add(scan.dotted(), imp.mod, false);
+        if (scan.peek != ':')
+            return;
+        foreach (ad; imp.aliasdecls)
+        {
+            scan.next();
+            SourceLoc name = scan.next();
+            Dsymbol target = ad.toAlias();
+            if (scan.peek == '=')
+            {
+                add(name, target, false, ad.ident.toString());
+                scan.next();
+                name = scan.next();
+            }
+            add(name, target, false);
+        }
+    }
+
     // `&name` folded into one expression at the `&`
     override void visit(SymOffExp e)
     {
-        SourceLoc sl = SourceLoc(e.loc);
-        const text = sl.fileContent;
-        if (sl.fileOffset >= text.length || text[sl.fileOffset] != '&')
+        auto scan = NameScanner(SourceLoc(e.loc));
+        if (scan.peek != '&')
             return;
-        do
-        {
-            sl.fileOffset++;
-            sl.column++;
-        }
-        while (sl.fileOffset < text.length && (text[sl.fileOffset] == ' ' || text[sl.fileOffset] == '\t'));
-        add(sl, e.var, false);
+        scan.next();
+        add(scan.next(), e.var, false);
     }
 
     override void visit(DotVarExp e)
@@ -370,6 +400,51 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
     {
         calls ~= e;
         super.visit(e);
+    }
+}
+
+/// Steps through the names and punctuation of a declaration that is only
+/// located at its start, such as an import
+struct NameScanner
+{
+    SourceLoc at;
+
+    char peek() => at.fileOffset < at.fileContent.length ? at.fileContent[at.fileOffset] : 0;
+
+    /// The location of the name or punctuation at `at`; moves past it and the whitespace after it
+    SourceLoc next()
+    {
+        SourceLoc start = at;
+        while (peek == '_' || isalnum(peek) || peek >= 0x80)
+            advance();
+        if (at.fileOffset == start.fileOffset && peek)
+            advance();
+        while (peek == ' ' || peek == '\t' || peek == '\r' || peek == '\n')
+            advance();
+        return start;
+    }
+
+    /// The location of the last name of `a.b.c`
+    SourceLoc dotted()
+    {
+        SourceLoc name = next();
+        while (peek == '.')
+        {
+            next();
+            name = next();
+        }
+        return name;
+    }
+
+    private void advance()
+    {
+        if (peek == '\n')
+        {
+            at.line++;
+            at.column = 0;
+        }
+        at.fileOffset++;
+        at.column++;
     }
 }
 
@@ -416,6 +491,9 @@ Loc declarationLoc(Dsymbol s)
     if (auto td = s.isTemplateDeclaration())
         if (td.onemember)
             return td.onemember.loc;
+    if (auto m = s.isModule())
+        if (m.md)
+            return m.md.loc; // at `module`
     return s.loc;
 }
 
@@ -424,6 +502,9 @@ int declarationLength(Dsymbol s)
 {
     if (s.isCtorDeclaration())
         return cast(int) "this".length;
+    if (auto m = s.isModule())
+        if (m.md)
+            return cast(int) "module".length;
     return s.ident ? cast(int) s.ident.toString().length : 1;
 }
 
