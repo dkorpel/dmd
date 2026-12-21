@@ -12,11 +12,12 @@ module test.dshell.lsp;
 
 import dshell;
 
-import std.algorithm : canFind, count;
+import std.algorithm : canFind, count, startsWith;
 import std.array : appender, Appender, replace;
 import std.conv : to;
 import std.format : format;
 import std.json : JSONValue;
+import std.string : strip;
 
 int main()
 {
@@ -466,11 +467,11 @@ immutable Case[] cases = [
         name: "dependency-changed-on-disk",
         source: "module dep_disk;\n\nimport dep_disk_helper;\nvoid main()\n{\n    fre\n}\n",
         script: (ref c) {
-            c.completion(5, 7);
+            c.await(c.completion(5, 7));
             c.writeFile("dep_disk_helper", "module dep_disk_helper;\nint fresh;\n");
             c.completion(5, 7);
         },
-        expected: [`"label":"fresh"`],
+        expected: [`"method":"client/registerCapability"`, `"label":"fresh"`],
         extraName: "dep_disk_helper",
         extraSource: "module dep_disk_helper;\nint stale;\n",
     },
@@ -851,9 +852,9 @@ struct LspClient
         request("textDocument/definition", positionParams(line, character));
     }
 
-    void completion(int line, int character)
+    int completion(int line, int character)
     {
-        request("textDocument/completion", positionParams(line, character));
+        return request("textDocument/completion", positionParams(line, character));
     }
 
     void signatureHelp(int line, int character)
@@ -901,10 +902,13 @@ struct LspClient
             fileUri(buildPath(dir, moduleName ~ ".d")), jsonEscape(text)));
     }
 
-    // Overwrite a module's file on disk, behind the server's back
+    // Overwrite a module's file on disk, as the client's file watcher reports
     void writeFile(string moduleName, string text)
     {
-        std.file.write(buildPath(dir, moduleName ~ ".d"), text);
+        const path = buildPath(dir, moduleName ~ ".d");
+        std.file.write(path, text);
+        notify("workspace/didChangeWatchedFiles",
+            format(`{"changes":[{"uri":"%s","type":2}]}`, fileUri(path)));
     }
 
     void documentHighlight(int line, int character)
@@ -950,11 +954,30 @@ struct LspClient
         pipes.stdin.flush();
     }
 
+    private string received;
+
+    /// Read messages until the response to request `id` arrives
+    void await(int id)
+    {
+        const needle = format(`"id":%d,`, id);
+        for (;;)
+        {
+            const header = pipes.stdout.readln();
+            assert(header.startsWith("Content-Length: "), "no response " ~ needle);
+            pipes.stdout.readln();
+            auto body_ = new char[header["Content-Length: ".length .. $].strip.to!size_t];
+            pipes.stdout.rawRead(body_);
+            received ~= body_;
+            if (body_.canFind(needle))
+                return;
+        }
+    }
+
     /// Close stdin so the server exits cleanly, then drain and return stdout.
     string finish()
     {
         pipes.stdin.close();
-        auto buf = appender!string;
+        auto buf = appender!string(received);
         foreach (line; pipes.stdout.byLine(KeepTerminator.yes))
             buf.put(line);
         wait(pipes.pid);

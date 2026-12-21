@@ -585,7 +585,17 @@ private bool handleNotification(ref Lsp lsp, ref JsonRpc msg)
     const filename = uriFilename(params.textDocument.uri);
     switch (msg.method)
     {
-    case "initialized", "$/cancelRequest", "$/setTrace", "workspace/didChangeConfiguration":
+    case "initialized":
+        // Imported files can change outside the editor
+        OutBuffer buf;
+        buf.writestring(`{"jsonrpc":"2.0","id":"watch","method":"client/registerCapability","params":{"registrations":[`
+            ~ `{"id":"watch","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[{"globPattern":"**/*.{d,di}"}]}}]}}`);
+        sendMessage(buf);
+        return true;
+    case "$/cancelRequest", "$/setTrace", "workspace/didChangeConfiguration":
+        return true;
+    case "workspace/didChangeWatchedFiles":
+        deinitializeModule(lsp.ws);
         return true;
     case "textDocument/didOpen":
         lsp.ws.documents[filename] = params.textDocument.text;

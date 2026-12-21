@@ -428,13 +428,6 @@ private final class AnalysisFatal : Error
     this() nothrow { super("fatal() during analysis"); }
 }
 
-/// A file the last analysis read from disk, with the bytes it saw
-struct DepFile
-{
-    const(char)[] name;
-    const(ubyte)[] contents;
-}
-
 /// The last analysis, reused by requests on the same document text
 struct Analysis
 {
@@ -442,7 +435,6 @@ struct Analysis
     const(char)[] filename;
     string text;
     Module mod;
-    DepFile[] deps;
     OccurrenceVisitor occurrences; /// computed on first use
 }
 
@@ -534,7 +526,7 @@ Module analyzeModule(ref Workspace ws, const(char)[] filename)
     string text;
     if (auto p = filename in ws.documents)
         text = *p;
-    if (ws.cache.valid && ws.cache.filename == filename && ws.cache.text == text && depsUnchanged(ws.cache.deps))
+    if (ws.cache.valid && ws.cache.filename == filename && ws.cache.text == text)
         return ws.cache.mod;
 
     deinitializeModule(ws);
@@ -556,41 +548,8 @@ Module analyzeModule(ref Workspace ws, const(char)[] filename)
     fatalErrorHandler = savedHandler;
 
     if (m)
-        ws.cache = Analysis(true, filename, text, m, collectDeps(ws));
+        ws.cache = Analysis(true, filename, text, m);
     return m;
-}
-
-/// Every file the compiler read from disk during the last analysis
-private DepFile[] collectDeps(ref Workspace ws)
-{
-    DepFile[] all;
-    foreach (name, contents; global.fileManager)
-        all ~= DepFile(name, contents);
-    DepFile[] deps;
-    foreach (dep; all)
-    {
-        bool open = false;
-        foreach (name, _; ws.documents)
-            if (sameFile(name, dep.name))
-                open = true;
-        if (!open)
-            deps ~= dep;
-    }
-    return deps;
-}
-
-/// Whether every file in `deps` still has the bytes the analysis saw
-private bool depsUnchanged(DepFile[] deps)
-{
-    foreach (dep; deps)
-    {
-        OutBuffer buf;
-        if (File.read(dep.name, buf))
-            return false;
-        if (buf.peekSlice() != dep.contents)
-            return false;
-    }
-    return true;
 }
 
 /// Sets `m` as soon as it is parsed, so it survives a fatal() during semantic
