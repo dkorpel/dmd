@@ -160,6 +160,13 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(3, 25); },
         expected: [`{"line":2,"character":2}`],
     },
+    // A lambda's parameter declaration
+    {
+        name: "definition-lambda-param",
+        source: "module def_lam;\n\nvoid f() { auto g = (int c) => c + 1; }\n",
+        script: (ref c) { c.definition(2, 25); },
+        expected: [`{"line":2,"character":25}`],
+    },
     // Hover on an alias of a symbol shows the qualified target
     {
         name: "hover-alias-qualified",

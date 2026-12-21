@@ -288,6 +288,7 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
     override void visit(VarDeclaration d) { addDeclaration(d); super.visit(d); }
     override void visit(FuncDeclaration d) { addFunction(d); super.visit(d); }
     override void visit(CtorDeclaration d) { addFunction(d); super.visit(d); }
+    override void visit(FuncLiteralDeclaration d) { addFunction(d); super.visit(d); }
 
     override void visit(TemplateDeclaration d)
     {
