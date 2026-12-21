@@ -3875,7 +3875,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         const typeLoc = token.loc;
 
         AST.Type t;
-        t = parseBasicType();
+        t = parseTypeSuffixes(parseBasicType());
 
         if (pdeclLoc)
             *pdeclLoc = token.loc;

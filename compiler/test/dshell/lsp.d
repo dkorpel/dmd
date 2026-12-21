@@ -132,6 +132,13 @@ immutable Case[] cases = [
         expected: [`{"line":2,"character":5}`, `{"line":2,"character":12}`,
             `{"line":3,"character":7}`, `{"line":3,"character":18}`],
     },
+    // The name of a parameter with a pointer type
+    {
+        name: "definition-pointer-param",
+        source: "module def_ptr;\n\nstruct S { int field; }\nvoid f(S* p) { p.field = 1; auto q = &f; }\n",
+        script: (ref c) { c.definition(3, 10); },
+        expected: [`{"line":3,"character":10}`],
+    },
     // Hover on an alias of a symbol shows the qualified target
     {
         name: "hover-alias-qualified",
