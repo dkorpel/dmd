@@ -174,6 +174,16 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(2, 25); },
         expected: [`{"line":2,"character":13}`],
     },
+    // Template parameters, including an alias parameter called as a function
+    {
+        name: "definition-template-param",
+        source: "module def_tparam;\n\nR first(R)(R r) { return r; }\nauto twice(alias fun)(int x) { return fun(fun(x)); }\n"
+            ~ "int g() { return first(1) + twice!(a => a + 1)(2); }\n",
+        script: (ref c) { c.definition(2, 11); c.definition(3, 42); c.references(2, 0); },
+        expected: [`{"line":2,"character":8}`, `{"line":3,"character":17}`,
+            `{"line":2,"character":0}`, `{"line":2,"character":8}`, `{"line":2,"character":11}`],
+        absent: [`{"line":4,"character":17}`],
+    },
     // The module and the selected names of an import statement
     {
         name: "definition-import",

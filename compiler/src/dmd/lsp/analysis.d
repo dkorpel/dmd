@@ -274,6 +274,10 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
             || SourceLoc(ti.tempdecl.loc).filename != rootFilename)
             return;
         walkedInstances[ti] = true;
+        if (auto td = ti.tempdecl.isTemplateDeclaration())
+            if (ti.argsym && ti.argsym.symtab)
+                foreach (tp; *td.parameters)
+                    add(tp.loc, ti.argsym.symtab.lookup(tp.ident), true);
         foreach (m; *ti.members)
             m.accept(this);
     }

@@ -55,13 +55,20 @@ Dsymbol symbolAt(ref Workspace ws, SourceLoc cursor)
 /// The template `s` is the eponymous member or an instance member of, if any
 private TemplateDeclaration templateOf(Dsymbol s)
 {
-    if (!s.parent)
+    if (!s.parent || isTemplateParameter(s))
         return null;
     if (auto ti = s.parent.isTemplateInstance())
         return ti.tempdecl ? ti.tempdecl.isTemplateDeclaration() : null;
     if (auto td = s.parent.isTemplateDeclaration())
         return td.onemember is s ? td : null;
     return null;
+}
+
+/// Whether `s` is the symbol a template instance declares for a template parameter
+private bool isTemplateParameter(Dsymbol s)
+{
+    auto d = s.isDeclaration();
+    return d && (d.storage_class & STC.templateparameter);
 }
 
 /// Markdown with the declaration of `s` in a D code block, followed by its ddoc comment
@@ -538,6 +545,15 @@ private Dsymbol referenceTarget(Dsymbol s)
     return s;
 }
 
+/// Whether occurrences of `a` and `b` refer to the same thing
+private bool sameTarget(Dsymbol a, Dsymbol b)
+{
+    // Each instance declares its own symbol for a template parameter
+    if (isTemplateParameter(a) && isTemplateParameter(b))
+        return a.ident is b.ident && a.loc == b.loc;
+    return referenceTarget(a) is referenceTarget(b);
+}
+
 /// The symbol at `cursor` as `target`, and its declaration plus every
 /// occurrence of it in the document `cursor.filename`
 Occurrence[] findReferences(ref Workspace ws, SourceLoc cursor, out Dsymbol target)
@@ -555,7 +571,7 @@ Occurrence[] findReferences(ref Workspace ws, SourceLoc cursor, out Dsymbol targ
         refs ~= Occurrence(dl, declarationLength(target), target, true);
     foreach (o; occurrences)
     {
-        if (referenceTarget(o.sym) !is referenceTarget(target))
+        if (!sameTarget(o.sym, target))
             continue;
         bool seen = false;
         foreach (r; refs)
