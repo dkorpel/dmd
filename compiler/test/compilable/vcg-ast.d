@@ -88,3 +88,11 @@ enum isexp = is(typeof({
     int[] arr;
     arr ~= 1;
 }));
+
+int* getPtr() { return null; }
+
+void qualifiedVars()
+{
+    const z = getPtr();
+    immutable w = 1;
+}

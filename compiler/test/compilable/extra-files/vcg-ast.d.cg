@@ -70,13 +70,13 @@ class C : Object
 			{
 			}
 			{
-				ref const const(int) r = __result;
+				ref const(int) r = __result;
 				{
 				}
 			}
 			assert(true);
 			{
-				ref const const(int) r = __result;
+				ref const(int) r = __result;
 				assert(true);
 			}
 		}
@@ -108,6 +108,15 @@ template imported()
 alias myImport = vcg_ast_import;
 enum bool compiles = true;
 enum bool isexp = true;
+int* getPtr()
+{
+	return null;
+}
+void qualifiedVars()
+{
+	const(int*) z = vcg.getPtr();
+	immutable(int) w = 1;
+}
 R!int
 {
 	struct _R
