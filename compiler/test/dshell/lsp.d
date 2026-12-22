@@ -214,8 +214,8 @@ immutable Case[] cases = [
     {
         name: "hover-type-keywords",
         source: "module hov_kw;\nstruct S { int m; }\nvoid f()\n{\n    const x = 1.5;\n    typeof(x * 2) z;\n    alias M = __traits(getMember, S, \"m\");\n}\n",
-        script: (ref c) { c.hover(4, 4); c.hover(5, 4); c.hover(6, 14); },
-        expected: ["const(double)", "```d\\ndouble", "```d\\nm\\n"],
+        script: (ref c) { c.hover(4, 4); c.hover(5, 4); c.hover(6, 14); c.hover(4, 10); },
+        expected: ["const(double)", "```d\\ndouble", "```d\\nm\\n", "```d\\nconst(double) x = 1.5"],
     },
     // An enum shows its base type, a member its value
     {
