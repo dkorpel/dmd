@@ -1829,12 +1829,12 @@ Statement statementSemanticVisit(Statement s, Scope* sc)
              */
             // Make sure the location of the initializer reflects the condition, not the if statement.
             auto ei = new ExpInitializer(ifs.condition.loc, ifs.condition);
-            auto v = new VarDeclaration(ifs.loc, ifs.param.type, ifs.param.ident, ei);
+            auto v = new VarDeclaration(ifs.param.loc, ifs.param.type, ifs.param.ident, ei);
             v.parent = scd.func;
             v.storage_class |= ifs.param.storageClass;
             v.dsymbolSemantic(scd);
 
-            auto de = new DeclarationExp(ifs.loc, v);
+            auto de = new DeclarationExp(ifs.param.loc, v);
             auto ve = new VarExp(ifs.loc, v);
             ifs.condition = new CommaExp(ifs.loc, de, ve);
             ifs.condition = ifs.condition.expressionSemantic(scd);
