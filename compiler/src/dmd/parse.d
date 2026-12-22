@@ -2108,15 +2108,11 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         {
             // ident!template_argument
             RootObject o = parseTemplateSingleArgument();
+            tiargs = new AST.Objects();
             if (!o)
-            {
                 error("template argument expected following `!`");
-            }
             else
-            {
-                tiargs = new AST.Objects();
                 tiargs.push(o);
-            }
         }
         if (token.value == TOK.not)
         {

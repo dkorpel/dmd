@@ -854,6 +854,12 @@ immutable Case[] cases = [
         expected: ["found `if` when expecting `;`", `"line":2,"character":4`],
         absent: ["found `!=`"],
     },
+    {
+        name: "recovery-missing-template-argument",
+        source: "module rec_tiarg;\n\ntemplate T(alias a) { enum T = true; }\nstatic if (T!{ return 1; })\n",
+        script: (ref c) { c.hover(2, 9); },
+        expected: ["template argument expected following `!`"],
+    },
     // Gagged speculative errors (foreach range rewrite attempts) don't leak
     // into diagnostics or break foreach over ranges
     {
