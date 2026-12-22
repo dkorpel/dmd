@@ -2306,6 +2306,7 @@ private Expression searchUFCS(Scope* sc, UnaExp ue, Identifier ident)
         if (s.isAliasDeclaration())
             s.checkDeprecated(ue.loc, sc);
 
+        loc = dti.ti.loc;
         auto ti = new TemplateInstance(loc, s.ident, dti.ti.tiargs);
         if (!ti.updateTempDecl(sc, s))
             return ErrorExp.get();
@@ -8045,7 +8046,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                         (*exp.arguments)[0].type.mutableOf != sd.type.mutableOf())
                         goto Lx;
 
-                    auto sle = new StructLiteralExp(exp.loc, sd, null, exp.e1.type);
+                    auto sle = new StructLiteralExp(exp.e1.loc, sd, null, exp.e1.type);
                     if (!sd.fill(exp.loc, *sle.elements, true))
                         return setError();
                     if (checkFrameAccess(exp.loc, sc, sd, sle.elements.length))
@@ -8121,7 +8122,7 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                     }
                 }
 
-                Expression e = new StructLiteralExp(exp.loc, sd, resolvedArgs, exp.e1.type);
+                Expression e = new StructLiteralExp(exp.e1.loc, sd, resolvedArgs, exp.e1.type);
                 e = e.expressionSemantic(sc);
                 result = e;
                 return;

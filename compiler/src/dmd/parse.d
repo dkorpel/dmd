@@ -5976,7 +5976,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                     goto Larg;
                 }
             }
-            at = parseType(&ai);
+            at = parseType(&ai, &aloc);
             if (!ai)
                 noIdentifierForDeclarator(at, token);
         Larg:
