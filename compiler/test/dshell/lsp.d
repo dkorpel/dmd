@@ -204,6 +204,12 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(2, 0); },
         expected: [`{"line":1,"character":7}`],
     },
+    {
+        name: "definition-if-declaration",
+        source: "module def_if;\nint* get() { return null; }\nvoid f() { if (auto p = get()) { *p = 1; } }\n",
+        script: (ref c) { c.definition(2, 34); c.hover(2, 20); },
+        expected: [`{"line":2,"character":20}`, "int* p = get()"],
+    },
     // A use of a renamed selective import goes to what it imports
     {
         name: "definition-renamed-import",

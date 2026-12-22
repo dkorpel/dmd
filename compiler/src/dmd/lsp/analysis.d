@@ -254,6 +254,8 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
     override void visit(EnumMember em) { addDeclaration(em); super.visit(em); }
     override void visit(AliasDeclaration d) { addDeclaration(d); super.visit(d); }
     override void visit(VarDeclaration d) { addDeclaration(d); super.visit(d); }
+    // Like ExpStatement, so the overrides above see it (an `if (auto x = ...)`)
+    override void visit(DeclarationExp e) { e.declaration.accept(this); }
     override void visit(FuncDeclaration d) { addFunction(d); super.visit(d); }
     override void visit(CtorDeclaration d) { addFunction(d); super.visit(d); }
     override void visit(FuncLiteralDeclaration d) { addFunction(d); super.visit(d); }
