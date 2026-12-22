@@ -540,6 +540,17 @@ immutable Case[] cases = [
         extraName: "imp_open_helper",
         extraSource: "module imp_open_helper;\nint fromDisk;\n",
     },
+    // A document that is not a file (an unsaved editor) is not analyzed
+    {
+        name: "untitled-document",
+        source: "module untitled_main;\nint f;\n",
+        script: (ref c) {
+            c.notify("textDocument/didOpen", `{"textDocument":{"uri":"untitled:Untitled-1","languageId":"d","version":1,"text":"int x;"}}`);
+            c.request("textDocument/semanticTokens/full", `{"textDocument":{"uri":"untitled:Untitled-1"}}`);
+            c.documentSymbol();
+        },
+        expected: [`"name":"f"`],
+    },
     // A dependency edited on disk between requests is picked up
     {
         name: "dependency-changed-on-disk",

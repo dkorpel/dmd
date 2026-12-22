@@ -621,9 +621,12 @@ private void recordScopeEntered(Loc loc, Loc endloc, Scope* sc)
 /// Analyze the module in `filename`, or return the previous result when its text
 /// and every file it depends on are unchanged. Diagnostics end up in `ws.eSink`.
 /// A compiler fatal() abandons the analysis instead of exiting the process.
-/// Returns: the Module, partially analyzed after a fatal(), or null on read/parse failure.
+/// Returns: the Module, partially analyzed after a fatal(), or null on read/parse failure
+/// or for a document that is not a file (empty `filename`).
 Module analyzeModule(ref Workspace ws, const(char)[] filename)
 {
+    if (filename.length == 0)
+        return null;
     string text;
     if (auto p = filename in ws.documents)
         text = *p;
