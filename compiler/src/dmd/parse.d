@@ -3340,6 +3340,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         if (token.value == TOK.identifier)
         {
             id = token.ident;
+            loc = token.loc;
             nextToken();
         }
 
@@ -3544,6 +3545,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         //printf("Parser::parseAggregate()\n");
         nextToken();
         Identifier id;
+        Loc idLoc;
         if (token.value != TOK.identifier)
         {
             id = null;
@@ -3551,6 +3553,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         else
         {
             id = token.ident;
+            idLoc = token.loc;
             nextToken();
 
             if (token.value == TOK.leftParenthesis)
@@ -3619,13 +3622,15 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
             error(token.loc, "{ } expected following `%s` declaration", Token.toChars(tok));
         }
 
+        const declLoc = id ? idLoc : loc;
+
         AST.AggregateDeclaration a;
         switch (tok)
         {
         case TOK.interface_:
             if (!id)
                 error(loc, "anonymous interfaces not allowed");
-            a = new AST.InterfaceDeclaration(loc, id, baseclasses);
+            a = new AST.InterfaceDeclaration(declLoc, id, baseclasses);
             a.members = members;
             break;
 
@@ -3633,14 +3638,14 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
             if (!id)
                 error(loc, "anonymous classes not allowed");
             bool inObject = md && !md.packages && md.id == Id.object;
-            a = new AST.ClassDeclaration(loc, id, baseclasses, members, inObject);
+            a = new AST.ClassDeclaration(declLoc, id, baseclasses, members, inObject);
             break;
 
         case TOK.struct_:
             if (id)
             {
                 bool inObject = md && !md.packages && md.id == Id.object;
-                a = new AST.StructDeclaration(loc, id, inObject);
+                a = new AST.StructDeclaration(declLoc, id, inObject);
                 a.members = members;
             }
             else
@@ -3655,7 +3660,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         case TOK.union_:
             if (id)
             {
-                a = new AST.UnionDeclaration(loc, id);
+                a = new AST.UnionDeclaration(declLoc, id);
                 a.members = members;
             }
             else
@@ -3868,7 +3873,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         const typeLoc = token.loc;
 
         AST.Type t;
-        t = parseBasicType();
+        t = parseTypeSuffixes(parseBasicType());
 
         if (pdeclLoc)
             *pdeclLoc = token.loc;
@@ -4054,7 +4059,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
             if (AST.TraitsExp te = cast(AST.TraitsExp) parsePrimaryExp())
                 if (te.ident)
                 {
-                    t = new AST.TypeTraits(token.loc, te);
+                    t = new AST.TypeTraits(te.loc, te);
                     break;
                 }
             t = new AST.TypeError;
@@ -4727,7 +4732,6 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
         /* Declarations that start with `alias`
          */
         bool isAliasDeclaration = false;
-        auto aliasLoc = token.loc;
         if (token.value == TOK.alias_)
         {
             if (auto a = parseAliasDeclarations(comment))
@@ -4930,7 +4934,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                 {
                     error("alias cannot have initializer");
                 }
-                AST.Declaration v = new AST.AliasDeclaration(aliasLoc, ident, t);
+                AST.Declaration v = new AST.AliasDeclaration(loc, ident, t);
 
                 v.storage_class = storage_class;
                 if (pAttrs)
@@ -5249,6 +5253,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
             while (1)
             {
                 auto ident = token.ident;
+                const identLoc = token.loc;
                 nextToken();
                 AST.TemplateParameters* tpl = null;
                 if (token.value == TOK.leftParenthesis)
@@ -5330,7 +5335,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                         }
                     }
 
-                    v = new AST.AliasDeclaration(loc, ident, s);
+                    v = new AST.AliasDeclaration(identLoc, ident, s);
                 }
                 else if (token.value == TOK.this_ && peekNext() == TOK.semicolon)
                 {
@@ -5338,7 +5343,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                     auto tokThis = token.ident;
                     nextToken();
                     auto t = new AST.TypeIdentifier(loc, tokThis);
-                    v = new AST.AliasDeclaration(loc, ident, t);
+                    v = new AST.AliasDeclaration(identLoc, ident, t);
                 }
                 else
                 {
@@ -5393,7 +5398,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                         }
                     }
 
-                    v = new AST.AliasDeclaration(loc, ident, t);
+                    v = new AST.AliasDeclaration(identLoc, ident, t);
                 }
                 if (!attributesAppended)
                     storage_class = appendStorageClass(storage_class, funcStc);
@@ -9411,12 +9416,13 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
                 if (token.value == TOK.identifier)
                 {
                     Identifier id = token.ident;
+                    const identLoc = token.loc;
 
                     nextToken();
                     if (token.value == TOK.not && peekNext() != TOK.is_ && peekNext() != TOK.in_)
                     {
                         AST.Objects* tiargs = parseTemplateArguments();
-                        e = new AST.DotTemplateInstanceExp(loc, e, id, tiargs);
+                        e = new AST.DotTemplateInstanceExp(loc, e, new AST.TemplateInstance(identLoc, id, tiargs));
                     }
                     else
                         e = new AST.DotIdExp(loc, e, id);
