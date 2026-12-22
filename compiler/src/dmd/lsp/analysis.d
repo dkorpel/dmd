@@ -675,9 +675,12 @@ private void analyzeModuleImpl(ref Workspace ws, const(char)[] filename, out Mod
     }
 
     rootFilename = filename;
-    Loc loc = Loc.singleFilename(filename.ptr);
-    auto id = Identifier.idPool(FileName.sansExt(FileName.name(filename)));
-    Module mod = new Module(loc, filename, id, /*ddoc*/ true, false);
+    Loc loc = Loc.singleFilename(FileName(filename).toChars());
+    auto name = FileName.sansExt(FileName.name(filename));
+    // An unsaved editor has no file name to name its module after, like `dmd -`
+    if (!Identifier.isValidIdentifier(name) && !FileName.exists(filename))
+        name = "__stdin";
+    Module mod = new Module(loc, filename, Identifier.idPool(name), /*ddoc*/ true, false);
 
     if (!mod.read(loc))
         return;

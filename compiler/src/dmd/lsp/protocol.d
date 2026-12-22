@@ -73,11 +73,12 @@ SourceLoc toSourceLoc(string uri, Position position)
 }
 
 /// The file system path of a `file://` URI, with percent-escapes decoded.
-/// Returns: null for other URI schemes.
+/// Returns: for other schemes (an unsaved editor), the URI with the .d extension
+/// a module's file name needs, see writeFileUri.
 string uriFilename(string uri)
 {
     if (!uri.startsWith("file://"))
-        return null;
+        return uri ~ ".d";
     auto path = uri["file://".length .. $];
     char[] result;
     result.reserve(path.length);
@@ -105,11 +106,24 @@ string uriFilename(string uri)
     return cast(string) result;
 }
 
-/// Write `filename` as a `file://` URI. A relative filename (a module found
-/// via a relative -I path) is made absolute: file://source/x.d makes `source`
-/// the URI authority and the client opens the non-existing /x.d.
+/// Whether `name` starts with a URI scheme; a Windows drive letter is too short for one
+private bool isUri(const(char)[] name)
+{
+    size_t i = 0;
+    while (i < name.length && ((name[i] | 0x20) >= 'a' && (name[i] | 0x20) <= 'z'
+        || name[i] >= '0' && name[i] <= '9' || name[i] == '+' || name[i] == '-' || name[i] == '.'))
+        i++;
+    return i >= 2 && i < name.length && name[i] == ':';
+}
+
+/// Write `filename` as a `file://` URI, or the URI that uriFilename made it from.
+/// A relative filename (a module found via a relative -I path) is made absolute:
+/// file://source/x.d makes `source` the URI authority and the client opens the
+/// non-existing /x.d.
 void writeFileUri(ref OutBuffer buf, const(char)[] filename)
 {
+    if (isUri(filename))
+        return buf.writestring(FileName.sansExt(filename));
     if (!FileName.absolute(filename))
     {
         OutBuffer nameBuf;
@@ -339,7 +353,10 @@ unittest
     }
     else
         assert(uriFilename("file:///home/a%20b/c%C3%A9.d") == "/home/a b/cé.d");
-    assert(uriFilename("untitled:x") is null);
+    assert(uriFilename("untitled:Untitled-1") == "untitled:Untitled-1.d");
+    OutBuffer untitled;
+    writeFileUri(untitled, "untitled:Untitled-1.d");
+    assert(untitled.peekChars().toDString() == "untitled:Untitled-1");
     OutBuffer uri;
     writeFileUri(uri, "/home/a b/cé.d");
     assert(uri.peekChars().toDString() == "file:///home/a%20b/c%C3%A9.d");

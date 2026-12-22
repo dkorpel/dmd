@@ -540,16 +540,19 @@ immutable Case[] cases = [
         extraName: "imp_open_helper",
         extraSource: "module imp_open_helper;\nint fromDisk;\n",
     },
-    // A document that is not a file (an unsaved editor) is not analyzed
+    // An unsaved editor is analyzed under its URI
     {
         name: "untitled-document",
-        source: "module untitled_main;\nint f;\n",
+        source: "module untitled_main;\n",
         script: (ref c) {
-            c.notify("textDocument/didOpen", `{"textDocument":{"uri":"untitled:Untitled-1","languageId":"d","version":1,"text":"int x;"}}`);
-            c.request("textDocument/semanticTokens/full", `{"textDocument":{"uri":"untitled:Untitled-1"}}`);
-            c.documentSymbol();
+            c.notify("textDocument/didOpen", `{"textDocument":{"uri":"untitled:Untitled-1","languageId":"d","version":1,"text":"int x;\nint f() { return x; }\nint g() { return z; }\n"}}`);
+            c.request("textDocument/definition", `{"textDocument":{"uri":"untitled:Untitled-1"},"position":{"line":1,"character":17}}`);
         },
-        expected: [`"name":"f"`],
+        expected: [
+            `{"uri":"untitled:Untitled-1","range":{"start":{"line":0,"character":4}`,
+            "{\"uri\":\"untitled:Untitled-1\",\"diagnostics\":[{\"range\":{\"start\":{\"line\":2,\"character\":17}",
+        ],
+        absent: [`non-identifier`],
     },
     // A dependency edited on disk between requests is picked up
     {
