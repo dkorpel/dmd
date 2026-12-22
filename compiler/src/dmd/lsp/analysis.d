@@ -506,7 +506,14 @@ OccurrenceVisitor collectOccurrences(ref Workspace ws, Module m)
                 if (arg)
                     arg.accept(visitor);
     }
-    visitor.occurrences ~= hookRefs;
+    // A hook fills in where the AST has no occurrence; where it has one, the
+    // AST's is the final resolution (an overload, a template instance)
+    bool[size_t] inAst;
+    foreach (ref o; visitor.occurrences)
+        inAst[o.loc.fileOffset] = true;
+    foreach (ref o; hookRefs)
+        if (o.loc.fileOffset !in inAst)
+            visitor.occurrences ~= o;
     if (ws.cache.mod is m)
         ws.cache.occurrences = visitor;
     return visitor;

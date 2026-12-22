@@ -5642,16 +5642,11 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
         Dsymbol s = sc.search(exp.loc, exp.ident, scopesym);
         if (s)
         {
-            if (s.errors)
-            {
-                if (onConstantFold)
-                    onConstantFold(s, exp.loc);
-                return setError();
-            }
-            // Resolved away: an alias to another name, or a sequence
-            if (onConstantFold && (s.toAlias().isTupleDeclaration()
-                || s.isAliasDeclaration() && (s.toAlias() is s || s.toAlias().ident !is s.ident)))
+            // The resolved expression may be discarded with an erroring parent
+            if (onConstantFold)
                 onConstantFold(s, exp.loc);
+            if (s.errors)
+                return setError();
 
             Expression e;
 

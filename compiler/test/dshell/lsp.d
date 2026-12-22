@@ -191,6 +191,13 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(2, 47); },
         expected: [`{"line":2,"character":26}`],
     },
+    // A name resolves even when the expression around it has errors
+    {
+        name: "definition-in-error-expression",
+        source: "module def_err;\nint x;\nvoid f() { int y = x + q; }\n",
+        script: (ref c) { c.definition(2, 19); },
+        expected: [`{"line":1,"character":4}`],
+    },
     // A use of a renamed selective import goes to what it imports
     {
         name: "definition-renamed-import",
