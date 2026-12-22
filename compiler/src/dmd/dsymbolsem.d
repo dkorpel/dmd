@@ -614,14 +614,7 @@ Dsymbol search_correct(Scope* _this, Identifier ident)
     Dsymbol scope_search_fp(const(char)[] seed, out int cost)
     {
         //printf("scope_search_fp('%s')\n", seed);
-        /* If not in the lexer's string table, it certainly isn't in the symbol table.
-         * Doing this first is a lot faster.
-         */
-        if (!seed.length)
-            return null;
         Identifier id = Identifier.lookup(seed);
-        if (!id)
-            return null;
         Scope* sc = _this;
         Dsymbol scopesym;
         Dsymbol s = sc.search(Loc.initial, id, scopesym, SearchOpt.ignoreErrors);
@@ -667,7 +660,7 @@ Dsymbol search_correct(Scope* _this, Identifier ident)
     // search for exact name first
     if (auto s = _this.search(Loc.initial, ident, scopesym, SearchOpt.ignoreErrors))
         return s;
-    return speller!scope_search_fp(ident.toString());
+    return speller!(scope_search_fp, Identifier.eachName)(ident.toString());
 }
 
 structalign_t alignment(Scope* _this)
@@ -7942,14 +7935,7 @@ Dsymbol search_correct(Dsymbol d, Identifier ident)
      */
     Dsymbol symbol_search_fp(const(char)[] seed, out int cost)
     {
-        /* If not in the lexer's string table, it certainly isn't in the symbol table.
-         * Doing this first is a lot faster.
-         */
-        if (!seed.length)
-            return null;
         Identifier id = Identifier.lookup(seed);
-        if (!id)
-            return null;
         cost = 0;   // all the same cost
         Dsymbol s = d;
         return s.search(Loc.initial, id, SearchOpt.ignoreErrors);
@@ -7962,7 +7948,7 @@ Dsymbol search_correct(Dsymbol d, Identifier ident)
         return s;
 
     import dmd.root.speller : speller;
-    return speller!symbol_search_fp(ident.toString());
+    return speller!(symbol_search_fp, Identifier.eachName)(ident.toString());
 }
 
 private extern(C++) class SearchVisitor : Visitor

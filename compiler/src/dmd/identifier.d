@@ -387,6 +387,15 @@ nothrow:
         return sv.value;
     }
 
+    /// Calls `dg` with the name of each identifier until it returns non-zero
+    extern (D) static int eachName(scope int delegate(const(char)[]) nothrow dg)
+    {
+        foreach (sv; stringtable)
+            if (auto r = dg(sv.toString()))
+                return r;
+        return 0;
+    }
+
     extern (D) static void initTable()
     {
         stringtable._init(28_000);

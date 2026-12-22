@@ -45,7 +45,6 @@ import dmd.nogc;
 import dmd.optimize;
 import dmd.root.array;
 import dmd.root.speller;
-import dmd.root.stringtable;
 import dmd.target;
 import dmd.templatesem : TemplateInstance_semanticTiargs, TemplateInstanceBox;
 import dmd.tokens;
@@ -2403,100 +2402,87 @@ Lnext:
  */
 private void traitNotFound(TraitsExp e)
 {
-    __gshared const StringTable!bool traitsStringTable;
-    __gshared bool initialized;
+    // All possible traits
+    __gshared Identifier*[60] idents =
+    [
+        &Id.allMembers,
+        &Id.child,
+        &Id.classInstanceAlignment,
+        &Id.classInstanceSize,
+        &Id.compiles,
+        &Id.derivedMembers,
+        &Id.fullyQualifiedName,
+        &Id.getAliasThis,
+        &Id.getAttributes,
+        &Id.getFunctionAttributes,
+        &Id.getFunctionVariadicStyle,
+        &Id.getLinkage,
+        &Id.getLocation,
+        &Id.getMember,
+        &Id.getOverloads,
+        &Id.getParameterStorageClasses,
+        &Id.getPointerBitmap,
+        &Id.getProtection,
+        &Id.getTargetInfo,
+        &Id.getUnitTests,
+        &Id.getVirtualFunctions,
+        &Id.getVirtualIndex,
+        &Id.getVirtualMethods,
+        &Id.getVisibility,
+        &Id.hasCopyConstructor,
+        &Id.hasMember,
+        &Id.hasPostblit,
+        &Id.identifier,
+        &Id.isAbstractClass,
+        &Id.isAbstractFunction,
+        &Id.isOverlapped,
+        &Id.isArithmetic,
+        &Id.isAssociativeArray,
+        &Id.isCopyable,
+        &Id.isDeprecated,
+        &Id.isDisabled,
+        &Id.isFinalClass,
+        &Id.isFinalFunction,
+        &Id.isFloating,
+        &Id.isFuture,
+        &Id.isIntegral,
+        &Id.isLazy,
+        &Id.isModule,
+        &Id.isNested,
+        &Id.isOut,
+        &Id.isOverrideFunction,
+        &Id.isPackage,
+        &Id.isPOD,
+        &Id.isRef,
+        &Id.isReturnOnStack,
+        &Id.isSame,
+        &Id.isScalar,
+        &Id.isStaticArray,
+        &Id.isStaticFunction,
+        &Id.isUnsigned,
+        &Id.isVirtualFunction,
+        &Id.isVirtualMethod,
+        &Id.isZeroInit,
+        &Id.parameters,
+        &Id.parent,
+    ];
 
-    if (!initialized)
+    static int traits(scope int delegate(const(char)[]) nothrow dg)
     {
-        initialized = true;     // lazy initialization
-
-        // All possible traits
-        __gshared Identifier*[60] idents =
-        [
-            &Id.allMembers,
-            &Id.child,
-            &Id.classInstanceAlignment,
-            &Id.classInstanceSize,
-            &Id.compiles,
-            &Id.derivedMembers,
-            &Id.fullyQualifiedName,
-            &Id.getAliasThis,
-            &Id.getAttributes,
-            &Id.getFunctionAttributes,
-            &Id.getFunctionVariadicStyle,
-            &Id.getLinkage,
-            &Id.getLocation,
-            &Id.getMember,
-            &Id.getOverloads,
-            &Id.getParameterStorageClasses,
-            &Id.getPointerBitmap,
-            &Id.getProtection,
-            &Id.getTargetInfo,
-            &Id.getUnitTests,
-            &Id.getVirtualFunctions,
-            &Id.getVirtualIndex,
-            &Id.getVirtualMethods,
-            &Id.getVisibility,
-            &Id.hasCopyConstructor,
-            &Id.hasMember,
-            &Id.hasPostblit,
-            &Id.identifier,
-            &Id.isAbstractClass,
-            &Id.isAbstractFunction,
-            &Id.isOverlapped,
-            &Id.isArithmetic,
-            &Id.isAssociativeArray,
-            &Id.isCopyable,
-            &Id.isDeprecated,
-            &Id.isDisabled,
-            &Id.isFinalClass,
-            &Id.isFinalFunction,
-            &Id.isFloating,
-            &Id.isFuture,
-            &Id.isIntegral,
-            &Id.isLazy,
-            &Id.isModule,
-            &Id.isNested,
-            &Id.isOut,
-            &Id.isOverrideFunction,
-            &Id.isPackage,
-            &Id.isPOD,
-            &Id.isRef,
-            &Id.isReturnOnStack,
-            &Id.isSame,
-            &Id.isScalar,
-            &Id.isStaticArray,
-            &Id.isStaticFunction,
-            &Id.isUnsigned,
-            &Id.isVirtualFunction,
-            &Id.isVirtualMethod,
-            &Id.isZeroInit,
-            &Id.parameters,
-            &Id.parent,
-        ];
-
-        StringTable!(bool)* stringTable = cast(StringTable!(bool)*) &traitsStringTable;
-        stringTable._init(idents.length);
-
         foreach (id; idents)
-        {
-            auto sv = stringTable.insert((*id).toString(), true);
-            assert(sv);
-        }
+            if (auto r = dg((*id).toString()))
+                return r;
+        return 0;
     }
 
     static const(char)[] trait_search_fp(const(char)[] seed, out int cost)
     {
-        //printf("trait_search_fp('%s')\n", seed);
-        if (!seed.length)
-            return null;
-        cost = 0;       // all the same cost
-        const sv = traitsStringTable.lookup(seed);
-        return sv ? sv.toString() : null;
+        cost = 0;
+        return seed;
     }
 
     auto eSink = global.errorSink;
-    if (auto sub = speller!trait_search_fp(e.ident.toString()))
+    if (auto sub = speller!(trait_search_fp, traits)(e.ident.toString()))
         eSink.error(e.loc, "unrecognized trait `%s`, did you mean `%.*s`?", e.ident.toErrMsg(), cast(int) sub.length, sub.ptr);
     else
         eSink.error(e.loc, "unrecognized trait `%s`", e.ident.toErrMsg());

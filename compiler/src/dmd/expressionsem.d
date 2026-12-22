@@ -12607,18 +12607,18 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
                         eSink.deprecation(exp.e1.loc, "cannot initialize field `%s` with itself", dve1.var.toErrMsg());
                         auto findParameter(const(char)[] s, ref int cost)
                         {
+                            cost = 1;
+                            return s;
+                        }
+                        int parameters(scope int delegate(const(char)[]) nothrow dg)
+                        {
                             foreach (p; *sc.func.parameters)
-                            {
-                                if (p.ident.toString == s)
-                                {
-                                    cost = 1;
-                                    return p.ident.toString;
-                                }
-                            }
-                            return null;
+                                if (auto r = dg(p.ident.toString))
+                                    return r;
+                            return 0;
                         }
                         import dmd.root.speller : speller;
-                        if (auto s = speller!findParameter(dve1.var.ident.toString))
+                        if (auto s = speller!(findParameter, parameters)(dve1.var.ident.toString))
                         {
                             eSink.deprecationSupplemental(sc.func.loc, "did you mean to use parameter `%.*s`?\n", s.fTuple.expand);
                         }

@@ -15,226 +15,82 @@ module dmd.root.speller;
 
 /**************************************************
  * Looks for correct spelling.
- * Looks a distance of up to two.
- * This does an exhaustive search, so can potentially be very slow.
+ * Looks a distance of up to two: one insertion, deletion, substitution
+ * or transposition, or replacing up to two adjacent characters by up to two others.
  * Params:
  *      seed = wrongly spelled word
  *      dg = search delegate of the form `T delegate(const(char)[] p, out int cost)`
+ *      dictionary = function of the form `int dictionary(scope int delegate(const(char)[]) nothrow)`
+ *              calling its argument with each candidate word
  * Returns:
  *      T.init = no correct spellings found,
- *      otherwise the value returned by dg() for first possible correct spelling
+ *      otherwise the value returned by dg() for the closest correct spelling with the lowest cost
  */
-auto speller(alias dg)(const(char)[] seed)
+auto speller(alias dg, alias dictionary)(const(char)[] seed)
 if (isSearchFunction!dg)
 {
-    const size_t maxdist = seed.length < 4 ? seed.length / 2 : 2;
-    foreach (distance; 0 .. maxdist)
+    const maxdist = seed.length < 4 ? seed.length / 2 : 2;
+    const(char)[][][2] candidates;
+    dictionary((const(char)[] word) nothrow {
+        const dist = distance(seed, word);
+        if (dist >= 1 && dist <= maxdist)
+            candidates[dist - 1] ~= word;
+        return 0;
+    });
+
+    searchFunctionType!dg best;
+    foreach (words; candidates[0 .. maxdist])
     {
-        if (auto p = spellerX!dg(seed, distance != 0))
-            return p;
-        //      if (seedlen > 10)
-        //          break;
+        int bestCost = int.max;
+        const(char)[] bestWord;
+        foreach (word; words)
+        {
+            int cost;
+            auto p = dg(word, cost);
+            // compare the word too, so the result doesn't depend on the dictionary's order
+            if (p && (cost < bestCost || cost == bestCost && word < bestWord))
+            {
+                best = p;
+                bestCost = cost;
+                bestWord = word;
+            }
+        }
+        if (best)
+            break;
     }
-    return null; // didn't find it
+    return best;
 }
 
 private:
-
-import core.stdc.stdlib;
-import core.stdc.string;
-import dmd.common.smallbuffer : SmallBuffer;
 
 enum isSearchFunction(alias fun) = is(searchFunctionType!fun);
 alias searchFunctionType(alias fun) = typeof(() {int x; return fun("", x);}());
 
 /*************************************
- * Spell check level 1.
- * Params:
- *      dg = delegate that looks up string in dictionary AA and returns value found
- *      seed = starting string
- *      flag = if true, do 2 level lookup otherwise 1 level
- * Returns:
- *      whatever dg returns, null if no match
+ * Returns: the distance between `a` and `b` as `speller` defines it:
+ *      0 if they're equal, 3 if it's more than 2
  */
-auto spellerX(alias dg)(const(char)[] seed, bool flag)
+int distance(const(char)[] a, const(char)[] b) @safe pure nothrow @nogc
 {
-    if (!seed.length)
-        return null;
-
-    /* Need buffer to store trial strings in
-     */
-    char[30] tmp = void;
-    auto sb = SmallBuffer!char(seed.length + 1, tmp[]);
-    char[] buf = sb[];
-
-    int cost = int.max;
-    searchFunctionType!dg p = null;
-
-    /* Deletions */
-    buf[0 .. seed.length - 1] = seed[1 .. $];
-    foreach (i; 0 .. seed.length)
-    {
-        //printf("del buf = '%s'\n", buf);
-        int ncost;
-        auto np = flag ? spellerY!dg(buf[0 .. seed.length - 1], i, ncost)
-                       : dg(buf[0 .. seed.length - 1], ncost);
-        if (combineSpellerResult(p, cost, np, ncost))
-            return p;
-        buf[i] = seed[i];
-    }
-
-    /* Transpositions */
-    if (!flag)
-    {
-        buf[0 .. seed.length] = seed;
-        for (size_t i = 0; i + 1 < seed.length; i++)
-        {
-            // swap [i] and [i + 1]
-            buf[i] = seed[i + 1];
-            buf[i + 1] = seed[i];
-            //printf("tra buf = '%s'\n", buf);
-            int ncost;
-            auto np = dg(buf[0 .. seed.length], ncost);
-            if (combineSpellerResult(p, cost, np, ncost))
-                return p;
-            buf[i] = seed[i];
-        }
-    }
-
-    /* Substitutions */
-    buf[0 .. seed.length] = seed;
-    foreach (i; 0 .. seed.length)
-    {
-        foreach (s; idchars)
-        {
-            buf[i] = s;
-            //printf("sub buf = '%s'\n", buf);
-            int ncost;
-            auto np = flag ? spellerY!dg(buf[0 .. seed.length], i + 1, ncost)
-                           : dg(buf[0 .. seed.length], ncost);
-            if (combineSpellerResult(p, cost, np, ncost))
-                return p;
-        }
-        buf[i] = seed[i];
-    }
-
-    /* Insertions */
-    buf[1 .. seed.length + 1] = seed;
-    foreach (i; 0 .. seed.length + 1) // yes, do seed.length+1 iterations
-    {
-        foreach (s; idchars)
-        {
-            buf[i] = s;
-            //printf("ins buf = '%s'\n", buf);
-            int ncost;
-            auto np = flag ? spellerY!dg(buf[0 .. seed.length + 1], i + 1, ncost)
-                           : dg(buf[0 .. seed.length + 1], ncost);
-            if (combineSpellerResult(p, cost, np, ncost))
-                return p;
-        }
-        if (i < seed.length)
-            buf[i] = seed[i];
-    }
-
-    return p; // return "best" result
-}
-
-/**********************************************
- * Do second level of spell matching.
- * Params:
- *      dg = delegate that looks up string in dictionary AA and returns value found
- *      seed = starting string
- *      index = index into seed[] that is where we will mutate it
- *      cost = set to cost of match
- * Returns:
- *      whatever dg returns, null if no match
- */
-auto spellerY(alias dg)(const(char)[] seed, size_t index, out int cost)
-{
-    if (!seed.length)
-        return null;
-
-    /* Allocate a buf to store the new string to play with, needs
-     * space for an extra char for insertions
-     */
-    char[30] tmp = void;        // stack allocations are fastest
-    auto sb = SmallBuffer!char(seed.length + 1, tmp[]);
-    char[] buf = sb[];
-    buf[0 .. index] = seed[0 .. index];
-
-    cost = int.max;             // start with worst possible match
-    searchFunctionType!dg p = null;
-
-    /* Delete character at seed[index] */
-    if (index < seed.length)
-    {
-        buf[index .. seed.length - 1] = seed[index + 1 .. $]; // seed[] with deleted character
-        int ncost;
-        auto np = dg(buf[0 .. seed.length - 1], ncost); // look it up
-        if (combineSpellerResult(p, cost, np, ncost))   // compare with prev match
-            return p;                                   // cannot get any better
-    }
-
-    /* Substitute character at seed[index] */
-    if (index < seed.length)
-    {
-        buf[0 .. seed.length] = seed;
-        foreach (s; idchars)
-        {
-            buf[index] = s;     // seed[] with substituted character
-            //printf("sub buf = '%s'\n", buf);
-            int ncost;
-            auto np = dg(buf[0 .. seed.length], ncost);
-            if (combineSpellerResult(p, cost, np, ncost))
-                return p;
-        }
-    }
-
-    /* Insert character at seed[index] */
-    buf[index + 1 .. seed.length + 1] = seed[index .. $];
-    foreach (s; idchars)
-    {
-        buf[index] = s;
-        //printf("ins buf = '%s'\n", buf);
-        int ncost;
-        auto np = dg(buf[0 .. seed.length + 1], ncost);
-        if (combineSpellerResult(p, cost, np, ncost))
-            return p;
-    }
-    return p; // return "best" result
-}
-
-
-/* Characters used to substitute ones in the string we're checking
- * the spelling on.
- */
-immutable string idchars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
-
-/**************************************************
- * Combine a new result from the spell checker to
- * find the one with the closest symbol with
- * respect to the cost defined by the search function
- * Params:
- *      p = best found spelling so far, T.init if none found yet.
- *          If np is better, p is replaced with np
- *      cost = cost of p (int.max if none found yet).
- *          If np is better, cost is replaced with ncost
- *      np = current spelling to check against p, T.init if none
- *      ncost = cost of np if np is not T.init
- * Returns:
- *      true    if the cost is less or equal 0, meaning we can stop looking
- *      false   otherwise
- */
-bool combineSpellerResult(T)(ref T p, ref int cost, T np, int ncost)
-{
-    if (np && ncost < cost) // if np is better
-    {
-        p = np;             // np is new best match
-        cost = ncost;
-        if (cost <= 0)
-            return true;    // meaning we can stop looking
-    }
-    return false;
+    if (a.length > b.length + 2 || b.length > a.length + 2)
+        return 3;
+    size_t prefix = 0;
+    while (prefix < a.length && prefix < b.length && a[prefix] == b[prefix])
+        prefix++;
+    size_t suffix = 0;
+    while (prefix + suffix < a.length && prefix + suffix < b.length &&
+           a[$ - 1 - suffix] == b[$ - 1 - suffix])
+        suffix++;
+    // `a[prefix .. $ - suffix]` is replaced by `b[prefix .. $ - suffix]`
+    const na = a.length - prefix - suffix;
+    const nb = b.length - prefix - suffix;
+    if (na == 0 && nb == 0)
+        return 0;
+    if (na <= 1 && nb <= 1)
+        return 1;
+    if (na == 2 && nb == 2 && a[prefix] == b[prefix + 1] && a[prefix + 1] == b[prefix])
+        return 1; // transposition
+    return na <= 2 && nb <= 2 ? 2 : 3;
 }
 
 /************************************* Tests ***********************/
@@ -259,32 +115,42 @@ unittest
         ["hello", "heaao", "y"],
         ["_123456789_123456789_123456789_123456789", "_123456789_123456789_123456789_12345678", "y"],
     ];
-    //printf("unittest_speller()\n");
-
-    string dgarg;
+    string word;
 
     string speller_test(const(char)[] s, ref int cost)
     {
-        assert(s[$-1] != '\0');
-        //printf("speller_test(%s, %s)\n", dgarg, s);
         cost = 0;
-        if (dgarg == s)
-            return dgarg;
-        return null;
+        return s == word ? word : null;
     }
 
-    dgarg = "hell";
-    auto p = speller!speller_test("hello");
-    assert(p !is null);
+    int dictionary(scope int delegate(const(char)[]) nothrow dg)
+    {
+        return dg(word);
+    }
+
     foreach (testCase; cases)
     {
-        //printf("case [%d]\n", i);
-        dgarg = testCase[1];
-        auto p2 = speller!speller_test(testCase[0]);
-        if (p2)
-            assert(testCase[2][0] == 'y');
-        else
-            assert(testCase[2][0] == 'n');
+        word = testCase[1];
+        auto p = speller!(speller_test, dictionary)(testCase[0]);
+        assert((p !is null) == (testCase[2][0] == 'y'), testCase[1]);
     }
-    //printf("unittest_speller() success\n");
+
+    // The lowest cost wins, then the first word in sorted order
+    static immutable string[] words = ["hellp", "hellq", "hallo", "helo"];
+    int cost(const(char)[] s) { return s == "hellq" ? 1 : 2; }
+    string search(const(char)[] s, ref int c)
+    {
+        c = cost(s);
+        return s.idup;
+    }
+    int all(scope int delegate(const(char)[]) nothrow dg)
+    {
+        foreach (w; words)
+            if (auto r = dg(w))
+                return r;
+        return 0;
+    }
+    assert(speller!(search, all)("hello") == "hellq");
+    assert(speller!(search, all)("hellx") == "hellq");
+    assert(speller!(search, all)("hallp") == "hallo");
 }
