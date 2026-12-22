@@ -217,6 +217,13 @@ immutable Case[] cases = [
         script: (ref c) { c.hover(4, 4); c.hover(5, 4); c.hover(6, 14); },
         expected: ["const(double)", "```d\\ndouble", "```d\\nm\\n"],
     },
+    // An enum shows its base type, a member its value
+    {
+        name: "hover-enum",
+        source: "module hov_enum;\nenum E {a, b}\nenum F : ubyte { f = 3 }\n",
+        script: (ref c) { c.hover(1, 5); c.hover(2, 17); },
+        expected: ["enum E : int", "F.f = 3\\n"],
+    },
     // A use of a renamed selective import goes to what it imports
     {
         name: "definition-renamed-import",
@@ -241,7 +248,7 @@ immutable Case[] cases = [
         name: "hover-alias-qualified",
         source: "module hover_alias;\n\nenum E { a, b }\nalias A = E.b;\n",
         script: (ref c) { c.hover(3, 6); c.hover(3, 12); },
-        expected: ["```d\\nalias A = hover_alias.E.b\\n```", "```d\\nE b = E.b\\n```"],
+        expected: ["```d\\nalias A = hover_alias.E.b\\n```", "```d\\nE.b = 1\\n```"],
     },
     // Member completion after `s.` lists the struct's fields and methods,
     // even though `s.` at the end of a block is incomplete source

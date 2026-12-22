@@ -29,6 +29,7 @@ import dmd.location;
 import dmd.lsp.analysis;
 import dmd.mtype;
 import dmd.root.string;
+import dmd.typesem : isUnsigned, toBasetype;
 
 /// The symbol whose name is at `cursor`, or null
 Dsymbol symbolAt(Occurrence[] occurrences, SourceLoc cursor)
@@ -88,6 +89,15 @@ private bool isTemplateParameter(Dsymbol s)
     return d && (d.storage_class & STC.templateparameter);
 }
 
+/// The value of `s` if it's a member of a named enum, or null
+private Expression enumValue(Dsymbol s)
+{
+    auto em = s.isEnumMember();
+    if (!em || em.ed.isAnonymous() || !em.value() || !em.value().type)
+        return null;
+    return em.value();
+}
+
 /// Markdown with the declaration of `s` in a D code block, followed by its ddoc comment
 string hoverText(Dsymbol s)
 {
@@ -101,6 +111,24 @@ string hoverText(Dsymbol s)
         hover.writestring(td.toChars());
     else if (target && target.ident && !target.isFuncLiteralDeclaration())
         hover.printf("alias %s = %s", ad.ident.toChars(), target.toPrettyChars()); // hdrgen drops the qualification
+    else if (auto ed = s.isEnumDeclaration())
+    {
+        hover.printf("enum %s", ed.toChars());
+        if (ed.memtype && !ed.memtype.isTypeError())
+            hover.printf(" : %s", ed.memtype.toChars());
+    }
+    else if (Expression v = enumValue(s))
+    {
+        hover.printf("%s.%s = ", s.isEnumMember().ed.toChars(), s.toChars());
+        // hdrgen prints an integer of an enum type as the member's name
+        Type tb = v.type.toBasetype();
+        if (!v.isIntegerExp())
+            hover.writestring(v.toChars());
+        else if (tb.ty == Tbool || tb.ty.isSomeChar())
+            hover.writestring(new IntegerExp(v.loc, v.isIntegerExp().getInteger(), tb).toChars());
+        else
+            hover.printf(tb.isUnsigned() ? "%llu" : "%lld", v.isIntegerExp().getInteger());
+    }
     else if (s.isDeclaration())
     {
         HdrGenState hgs;
