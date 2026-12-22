@@ -9256,6 +9256,8 @@ private extern (C++) final class ExpressionSemanticVisitor : Visitor
     override void visit(TraitsExp e)
     {
         result = semanticTraits(e, sc);
+        if (onKeywordResolved && result)
+            onKeywordResolved(e.loc, null, result);
     }
 
     override void visit(HaltExp e)

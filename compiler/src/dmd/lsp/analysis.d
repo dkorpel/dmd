@@ -206,6 +206,16 @@ struct Occurrence
     bool declaration;
 }
 
+/// What a keyword at `loc` stands for: the inferred type of a declaration at its
+/// `auto` or `const`, the type of a `typeof`, the result of a `__traits`
+struct TypeHover
+{
+    SourceLoc loc;
+    int len;
+    Type type;
+    Expression exp;
+}
+
 /// Collects every occurrence of a resolved symbol, and every call, in a module
 extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
 {
@@ -213,6 +223,7 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
 
     Occurrence[] occurrences;
     CallExp[] calls;
+    TypeHover[] typeHovers;
 
     extern (D) void add(Loc loc, Dsymbol s, bool declaration, const(char)[] name = null)
     {
@@ -239,9 +250,44 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
             add(s.loc, s, true);
     }
 
+    /// Hovers on the storage classes (`auto`, `const`) before the name of `d`,
+    /// which its type `t` is inferred with
+    extern (D) void addInferred(Dsymbol d, Type t)
+    {
+        SourceLoc sl = SourceLoc(d.loc);
+        if (!t || sl.line == 0 || sl.filename != rootFilename || sl.fileContent.length == 0
+            || !isUserNamed(d) || !isNameAt(sl, d.ident.toString()))
+            return;
+        const text = sl.fileContent;
+        size_t end = sl.fileOffset;
+        for (;;)
+        {
+            while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\t'))
+                end--;
+            size_t start = end;
+            while (start > 0 && isidchar(text[start - 1]))
+                start--;
+            switch (text[start .. end])
+            {
+                case "auto", "const", "immutable", "shared", "inout", "scope", "static",
+                     "enum", "ref", "__gshared", "extern", "synchronized":
+                    break;
+                default:
+                    return;
+            }
+            SourceLoc kw = sl;
+            kw.column -= cast(uint) (sl.fileOffset - start);
+            kw.fileOffset = cast(uint) start;
+            typeHovers ~= TypeHover(kw, cast(int) (end - start), t, null);
+            end = start;
+        }
+    }
+
     extern (D) void addFunction(FuncDeclaration d)
     {
         addDeclaration(d);
+        if (auto tf = d.type ? d.type.isTypeFunction() : null)
+            addInferred(d, tf.next);
         if (d.parameters)
             foreach (p; *d.parameters)
                 addDeclaration(p);
@@ -253,7 +299,7 @@ extern(C++) final class OccurrenceVisitor : SemanticTimeTransitiveVisitor
     override void visit(EnumDeclaration d) { addDeclaration(d); super.visit(d); }
     override void visit(EnumMember em) { addDeclaration(em); super.visit(em); }
     override void visit(AliasDeclaration d) { addDeclaration(d); super.visit(d); }
-    override void visit(VarDeclaration d) { addDeclaration(d); super.visit(d); }
+    override void visit(VarDeclaration d) { addDeclaration(d); addInferred(d, d.type); super.visit(d); }
     // Like ExpStatement, so the overrides above see it (an `if (auto x = ...)`)
     override void visit(DeclarationExp e) { e.declaration.accept(this); }
     override void visit(FuncDeclaration d) { addFunction(d); super.visit(d); }
@@ -516,6 +562,7 @@ OccurrenceVisitor collectOccurrences(ref Workspace ws, Module m)
     foreach (ref o; hookRefs)
         if (o.loc.fileOffset !in inAst)
             visitor.occurrences ~= o;
+    visitor.typeHovers ~= keywordHovers;
     if (ws.cache.mod is m)
         ws.cache.occurrences = visitor;
     return visitor;
@@ -569,6 +616,7 @@ struct FailedCall
 
 // What the frontend hooks recorded during the last analysis
 private __gshared Occurrence[] hookRefs;
+private __gshared TypeHover[] keywordHovers;
 package __gshared FailedCall[] failedCalls;
 package __gshared MemberAccess[] memberAccesses;
 package __gshared ScopeRecord[] scopeRecords;
@@ -585,6 +633,16 @@ private void recordConstantFold(Dsymbol d, Loc loc)
         if (ad._import)
             d = ad.toAlias();
     hookRefs ~= Occurrence(sl, len, d, false);
+}
+
+private void recordKeywordResolved(Loc loc, Type t, Expression e)
+{
+    SourceLoc sl = SourceLoc(loc);
+    if (sl.line == 0 || sl.filename != rootFilename)
+        return;
+    foreach (kw; ["typeof", "__traits"])
+        if (isNameAt(sl, kw))
+            keywordHovers ~= TypeHover(sl, cast(int) kw.length, t, e);
 }
 
 private void recordTypeResolved(Type t, Dsymbol s, Identifier ident, Loc loc)
@@ -672,6 +730,7 @@ private void analyzeModuleImpl(ref Workspace ws, const(char)[] filename, out Mod
     onConstantFold = &recordConstantFold;
     onTypeResolved = &recordTypeResolved;
     onFailedCall = &recordFailedCall;
+    onKeywordResolved = &recordKeywordResolved;
     onMemberLookup = &recordMemberLookup;
     onScopeEntered = &recordScopeEntered;
 
@@ -719,6 +778,7 @@ void deinitializeModule(ref Workspace ws)
 {
     ws.cache = Analysis.init;
     hookRefs = null;
+    keywordHovers = null;
     failedCalls = null;
     memberAccesses = null;
     scopeRecords = null;

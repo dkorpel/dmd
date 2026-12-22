@@ -65,6 +65,10 @@ __gshared void function(Type t, Dsymbol s, Identifier ident, Loc loc) onTypeReso
 /// won't survive in the AST.
 __gshared void function(CallExp ce, FuncDeclaration callee) onFailedCall;
 
+/// When set (by the LSP server), called with the type of a `typeof`, or the
+/// result of a `__traits`, at `loc`, since it replaces them in the AST.
+__gshared void function(Loc loc, Type t, Expression e) onKeywordResolved;
+
 __gshared void function(Expression e1, Identifier ident, Loc loc, Loc identLoc) onMemberLookup;
 
 __gshared void function(Loc loc, Loc endloc, Scope* sc) onScopeEntered;

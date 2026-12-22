@@ -672,13 +672,14 @@ void lspRespond(ref Lsp lsp, JsonRpc msg)
         break;
     case "textDocument/hover":
         Dsymbol target = symbolAt(lsp.ws, cursor);
-        if (!target)
+        string text = target ? hoverText(target) : typeHoverAt(lsp.ws, cursor);
+        if (!text)
         {
             buf.writestring("null");
             break;
         }
         buf.writestring(`{"contents":{"kind":"markdown","value":"`);
-        buf.writeEscapeJSONString(hoverText(target));
+        buf.writeEscapeJSONString(text);
         buf.writestring(`"}}`);
         break;
     case "textDocument/completion":

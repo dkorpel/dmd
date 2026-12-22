@@ -5902,6 +5902,8 @@ void resolve(Type mt, Loc loc, Scope* sc, out Expression pe, out Type pt, out Ds
             eSink.error(loc, "forward reference to `%s`", mt.toErrMsg());
             goto Lerr;
         }
+        if (onKeywordResolved)
+            onKeywordResolved(mt.loc, t, null);
         if (mt.idents.length == 0)
         {
             returnType(t.addMod(mt.mod));
@@ -6075,6 +6077,8 @@ void resolve(Type mt, Loc loc, Scope* sc, out Expression pe, out Type pt, out Ds
 
         if (Expression e = semanticTraits(mt.exp, sc))
         {
+            if (onKeywordResolved)
+                onKeywordResolved(mt.loc, null, e);
             switch (e.op)
             {
             case EXP.dotVariable:

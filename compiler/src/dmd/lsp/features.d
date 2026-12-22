@@ -48,6 +48,23 @@ Dsymbol symbolAt(ref Workspace ws, SourceLoc cursor)
     return symbolAt(collectOccurrences(ws, m).occurrences, cursor);
 }
 
+/// Markdown with the type or value of the `auto`, `typeof` or `__traits`
+/// at `cursor`, or null
+string typeHoverAt(ref Workspace ws, SourceLoc cursor)
+{
+    Module m = analyzeModule(ws, cursor.filename);
+    if (!m)
+        return null;
+    foreach (h; collectOccurrences(ws, m).typeHovers)
+    {
+        if (h.loc.line != cursor.line || cursor.column < h.loc.column || cursor.column > h.loc.column + h.len)
+            continue;
+        Type t = h.exp && h.exp.isTypeExp() ? h.exp.type : h.type;
+        return ("```d\n" ~ (t ? t.toChars() : h.exp.toChars()).toDString ~ "\n```").idup;
+    }
+    return null;
+}
+
 // ----------------------------------------------------------------------------
 // Hover
 // ----------------------------------------------------------------------------

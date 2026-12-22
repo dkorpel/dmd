@@ -210,6 +210,13 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(2, 34); c.hover(2, 20); },
         expected: [`{"line":2,"character":20}`, "int* p = get()"],
     },
+    // Hovering `auto`/`const`, `typeof` or `__traits` shows what it stands for
+    {
+        name: "hover-type-keywords",
+        source: "module hov_kw;\nstruct S { int m; }\nvoid f()\n{\n    const x = 1.5;\n    typeof(x * 2) z;\n    alias M = __traits(getMember, S, \"m\");\n}\n",
+        script: (ref c) { c.hover(4, 4); c.hover(5, 4); c.hover(6, 14); },
+        expected: ["const(double)", "```d\\ndouble", "```d\\nm\\n"],
+    },
     // A use of a renamed selective import goes to what it imports
     {
         name: "definition-renamed-import",
