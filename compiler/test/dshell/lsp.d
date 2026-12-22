@@ -198,6 +198,12 @@ immutable Case[] cases = [
         script: (ref c) { c.definition(2, 19); },
         expected: [`{"line":1,"character":4}`],
     },
+    {
+        name: "definition-failed-template-instance",
+        source: "module def_tifail;\nstruct S(U) if (is(U == int)) { U u; }\nS!string s;\n",
+        script: (ref c) { c.definition(2, 0); },
+        expected: [`{"line":1,"character":7}`],
+    },
     // A use of a renamed selective import goes to what it imports
     {
         name: "definition-renamed-import",

@@ -957,6 +957,9 @@ void templateInstanceSemantic(TemplateInstance tempinst, Scope* sc, ArgumentList
      */
     if (!tempinst.findTempDecl(sc, null))
         return Lerror();
+    // Matching may still fail and discard the instance
+    if (onConstantFold)
+        onConstantFold(tempinst.tempdecl, tempinst.loc);
 
     // Trace template argument semantic analysis as a sub-span of the template instance
     {
