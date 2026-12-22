@@ -14,6 +14,7 @@ class Foo
 
 void test()
 {
-    __traits(getMember, Foo, "func") var;
+    __traits(getMember, Foo, "func")
+        var;
     auto a = cast(__traits(getMember, Foo, "func")) 0;
 }
