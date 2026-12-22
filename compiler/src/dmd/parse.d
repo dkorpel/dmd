@@ -4057,7 +4057,7 @@ class Parser(AST, Lexer = dmd.lexer.Lexer) : Lexer
             if (AST.TraitsExp te = cast(AST.TraitsExp) parsePrimaryExp())
                 if (te.ident)
                 {
-                    t = new AST.TypeTraits(token.loc, te);
+                    t = new AST.TypeTraits(te.loc, te);
                     break;
                 }
             t = new AST.TypeError;
